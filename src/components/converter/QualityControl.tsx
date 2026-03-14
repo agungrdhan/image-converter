@@ -13,17 +13,22 @@ const PRESETS = [
 ] as const;
 
 export default function QualityControl() {
-  const quality = useConverterStore((s) => s.quality);
-  const targetFormat = useConverterStore((s) => s.targetFormat);
+  const quality = useConverterStore((s) => s.defaultQuality);
+  const targetFormat = useConverterStore((s) => s.defaultTargetFormat);
   const setQuality = useConverterStore((s) => s.setQuality);
 
   const isLossless = LOSSLESS_FORMATS.has(targetFormat);
 
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
-        Output Quality
-      </span>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
+          Output Quality
+        </span>
+        <span className="text-[11px] text-secondary/60">
+          Applies to new files. Override per file in the queue.
+        </span>
+      </div>
 
       {isLossless ? (
         <div className="flex h-9 items-center rounded-lg border border-surface-elevated bg-surface px-3 text-sm font-medium text-secondary">

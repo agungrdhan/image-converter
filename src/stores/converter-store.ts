@@ -19,17 +19,23 @@ export interface ConversionJob {
 
 interface ConverterState {
   jobs: ConversionJob[];
-  targetFormat: string;
-  quality: number;
+  defaultTargetFormat: string;
+  defaultQuality: number;
 }
 
 interface ConverterActions {
   addJobs: (files: File[]) => void;
   removeJob: (id: string) => void;
   updateJob: (id: string, patch: Partial<ConversionJob>) => void;
+  updateJobSettings: (
+    id: string,
+    settings: Partial<{ targetFormat: string; quality: number }>
+  ) => void;
   setTargetFormat: (format: string) => void;
   setQuality: (quality: number) => void;
   clearCompleted: () => void;
+  reconvertJob: (id: string) => void;
+  moveToQueue: (id: string) => void;
 }
 
 type ConverterStore = ConverterState & ConverterActions;
@@ -46,19 +52,19 @@ function deriveSourceFormat(file: File): string {
 
 export const useConverterStore = create<ConverterStore>((set, get) => ({
   jobs: [],
-  targetFormat: DEFAULT_FORMAT,
-  quality: DEFAULT_QUALITY,
+  defaultTargetFormat: DEFAULT_FORMAT,
+  defaultQuality: DEFAULT_QUALITY,
 
   addJobs: (files) => {
-    const { targetFormat, quality } = get();
+    const { defaultTargetFormat, defaultQuality } = get();
     const newJobs: ConversionJob[] = files.map((file) => ({
       id: crypto.randomUUID(),
       file,
       fileName: file.name,
       fileSize: file.size,
       sourceFormat: deriveSourceFormat(file),
-      targetFormat,
-      quality,
+      targetFormat: defaultTargetFormat,
+      quality: defaultQuality,
       status: "queued",
       progress: 0,
       outputBlob: null,
@@ -76,12 +82,28 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)),
     })),
 
-  setTargetFormat: (format) => set({ targetFormat: format }),
+  updateJobSettings: (id, settings) =>
+    set((state) => ({
+      jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...settings } : j)),
+    })),
 
-  setQuality: (quality) => set({ quality }),
+  setTargetFormat: (format) => set({ defaultTargetFormat: format }),
+
+  setQuality: (quality) => set({ defaultQuality: quality }),
 
   clearCompleted: () =>
     set((state) => ({
       jobs: state.jobs.filter((j) => j.status !== "done" && j.status !== "error"),
     })),
+
+  reconvertJob: (id) =>
+    set((state) => ({
+      jobs: state.jobs.map((j) =>
+        j.id === id
+          ? { ...j, status: "queued", progress: 0, outputBlob: null, outputSize: null, errorMessage: null }
+          : j
+      ),
+    })),
+
+  moveToQueue: (id) => get().reconvertJob(id),
 }));

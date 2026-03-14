@@ -29,14 +29,19 @@ const FORMAT_GROUPS: FormatGroup[] = [
 ];
 
 export default function FormatSelector() {
-  const targetFormat = useConverterStore((s) => s.targetFormat);
+  const targetFormat = useConverterStore((s) => s.defaultTargetFormat);
   const setTargetFormat = useConverterStore((s) => s.setTargetFormat);
 
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
-        Output Format
-      </span>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
+          Output Format
+        </span>
+        <span className="text-[11px] text-secondary/60">
+          Applies to new files. Override per file in the queue.
+        </span>
+      </div>
 
       {/* Mobile: single horizontal scroll row */}
       <div className="flex gap-6 overflow-x-auto pb-1 sm:hidden">

@@ -3,36 +3,31 @@
 import DropZone from "@/components/converter/DropZone";
 import FormatSelector from "@/components/converter/FormatSelector";
 import QualityControl from "@/components/converter/QualityControl";
-import BatchQueue from "@/components/converter/BatchQueue";
-import { Button } from "@/components/ui";
-import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
+import QueueSection from "@/components/converter/QueueSection";
+import ConvertedSection from "@/components/converter/ConvertedSection";
+import { useConverterStore } from "@/stores/converter-store";
 import { workerPool } from "@/lib/worker/worker-pool";
 import { detectImageFormat } from "@/lib/utils/format-detect";
 
 export default function Home() {
-  const addJobs    = useConverterStore((s) => s.addJobs);
-  const jobs       = useConverterStore((s) => s.jobs);
-  const updateJob  = useConverterStore((s) => s.updateJob);
+  const addJobs   = useConverterStore((s) => s.addJobs);
+  const jobs      = useConverterStore((s) => s.jobs);
+  const updateJob = useConverterStore((s) => s.updateJob);
 
   const hasJobs      = jobs.length > 0;
   const isConverting = jobs.some((j) => j.status === "processing");
-  const hasQueued    = jobs.some((j) => j.status === "queued");
 
   // ---------------------------------------------------------------------------
-  // Conversion
+  // Conversion — each job uses its own targetFormat and quality
   // ---------------------------------------------------------------------------
 
   async function handleConvertAll() {
     const queued = jobs.filter((j) => j.status === "queued");
 
-    // Fire all queued jobs in parallel — the WorkerPool handles back-pressure.
     const tasks = queued.map(async (job) => {
-      // Mark as processing immediately so the UI updates
       updateJob(job.id, { status: "processing", progress: 0 });
 
       try {
-        // Re-detect the source format from actual file bytes (magic bytes
-        // take priority over the MIME type stored in the job record).
         const sourceFormat = await detectImageFormat(job.file);
 
         const blob = await workerPool.convert(
@@ -57,28 +52,7 @@ export default function Home() {
       }
     });
 
-    // Wait for all to settle — errors are already written to the store,
-    // so we don't need to catch at this level.
     await Promise.allSettled(tasks);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Per-job download
-  // ---------------------------------------------------------------------------
-
-  function handleDownloadJob(job: ConversionJob) {
-    if (!job.outputBlob) return;
-
-    const baseName = job.fileName.replace(/\.[^.]+$/, "");
-    const url = URL.createObjectURL(job.outputBlob);
-
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${baseName}.${job.targetFormat}`;
-    anchor.click();
-
-    // Revoke after a short delay so the browser has time to start the download
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // ---------------------------------------------------------------------------
@@ -103,29 +77,35 @@ export default function Home() {
         <DropZone onFilesAccepted={addJobs} />
       </section>
 
-      {/* Controls — only visible once files are queued */}
+      {/* Global default settings — only when there are jobs */}
       {hasJobs && (
-        <section className="flex w-full flex-col gap-6 rounded-2xl border border-surface-elevated bg-surface p-6">
-          <FormatSelector />
-          <div className="h-px w-full bg-surface-elevated" />
-          <QualityControl />
-          <div className="h-px w-full bg-surface-elevated" />
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full"
-            onClick={handleConvertAll}
-            disabled={isConverting || !hasQueued}
-          >
-            {isConverting ? "Converting…" : "Convert All"}
-          </Button>
+        <section className="w-full rounded-2xl border border-surface-elevated bg-surface p-6">
+          <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-secondary/60">
+            Default settings for new files
+          </p>
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-10">
+            <div className="flex-1">
+              <FormatSelector />
+            </div>
+            <div className="h-px w-full bg-surface-elevated sm:hidden" />
+            <div className="w-px self-stretch bg-surface-elevated max-sm:hidden" />
+            <div className="flex-1">
+              <QualityControl />
+            </div>
+          </div>
         </section>
       )}
 
-      {/* Batch queue */}
-      <section id="conversion-queue" className="w-full">
-        <BatchQueue onDownloadJob={handleDownloadJob} />
-      </section>
+      {/* Two-column grid: Queue (left) | Converted (right) */}
+      {hasJobs && (
+        <section className="grid w-full grid-cols-1 items-start gap-8 lg:grid-cols-2">
+          <QueueSection
+            onConvertAll={handleConvertAll}
+            isConverting={isConverting}
+          />
+          <ConvertedSection />
+        </section>
+      )}
     </div>
   );
 }
