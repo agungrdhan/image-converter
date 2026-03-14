@@ -3,7 +3,7 @@
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, CheckCircle2, Loader2, XCircle, Circle, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, Loader2, XCircle, Circle, X } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
 
@@ -65,7 +65,15 @@ const cardVariants: Variants = {
   exit: { opacity: 0, y: -10, transition: { duration: 0.18 } },
 };
 
-function JobCard({ job, index }: { job: ConversionJob; index: number }) {
+function JobCard({
+  job,
+  index,
+  onDownload,
+}: {
+  job: ConversionJob;
+  index: number;
+  onDownload?: (job: ConversionJob) => void;
+}) {
   const removeJob = useConverterStore((s) => s.removeJob);
   const ratio =
     job.status === "done" && job.outputSize != null
@@ -120,15 +128,27 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
         </div>
       </div>
 
-      {/* Remove button */}
-      <button
-        type="button"
-        onClick={() => removeJob(job.id)}
-        className="shrink-0 rounded p-1 text-secondary transition-colors hover:bg-white/5"
-        aria-label="Remove"
-      >
-        <X className="size-3.5" />
-      </button>
+      {/* Per-job actions */}
+      <div className="flex shrink-0 items-center gap-1">
+        {job.status === "done" && job.outputBlob && onDownload && (
+          <button
+            type="button"
+            onClick={() => onDownload(job)}
+            className="rounded p-1 text-success transition-colors hover:bg-success/10"
+            aria-label="Download"
+          >
+            <Download className="size-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => removeJob(job.id)}
+          className="rounded p-1 text-secondary transition-colors hover:bg-white/5"
+          aria-label="Remove"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
     </motion.div>
   );
 }
@@ -137,7 +157,11 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
 // BatchQueue
 // ---------------------------------------------------------------------------
 
-export default function BatchQueue() {
+interface BatchQueueProps {
+  onDownloadJob?: (job: ConversionJob) => void;
+}
+
+export default function BatchQueue({ onDownloadJob }: BatchQueueProps) {
   const jobs = useConverterStore((s) => s.jobs);
   const clearCompleted = useConverterStore((s) => s.clearCompleted);
 
@@ -194,7 +218,7 @@ export default function BatchQueue() {
       <div className="flex flex-col gap-2">
         <AnimatePresence initial={false}>
           {jobs.map((job, i) => (
-            <JobCard key={job.id} job={job} index={i} />
+            <JobCard key={job.id} job={job} index={i} onDownload={onDownloadJob} />
           ))}
         </AnimatePresence>
       </div>
