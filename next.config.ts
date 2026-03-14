@@ -26,13 +26,22 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  webpack(config) {
+  webpack(config, { dev }) {
     // Required for @jsquash WASM codecs to load correctly
     config.experiments = {
       ...config.experiments,
       asyncWebAssembly: true,
       layers: true,
     };
+
+    // Vercel restores webpack's filesystem cache between deployments.
+    // When chunk content-hashes change (due to code updates) the cached
+    // references become stale and trigger a RealContentHashPlugin error.
+    // Disabling the cache in production prevents this cross-deployment
+    // corruption while keeping fast rebuilds in local dev.
+    if (!dev) {
+      config.cache = false;
+    }
 
     // Keep all @jsquash codec packages in a single dedicated chunk.
     // This prevents webpack from splitting or inlining the dynamic
