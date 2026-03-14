@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, ChevronDown, Crosshair, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type CompressionMode, type ConversionJob } from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
@@ -433,10 +433,9 @@ export default function QueueSection({
   onConvertAll,
   isConverting = false,
 }: QueueSectionProps) {
-  const jobs = useConverterStore((s) => s.jobs);
+  const jobs       = useConverterStore((s) => s.jobs);
   const queuedJobs = jobs.filter((j) => j.status === "queued");
-
-  if (queuedJobs.length === 0) return null;
+  const isEmpty    = queuedJobs.length === 0;
 
   return (
     <div className="flex flex-col gap-3">
@@ -444,23 +443,35 @@ export default function QueueSection({
         Queue ({queuedJobs.length})
       </span>
 
-      <div className="flex flex-col gap-2">
-        <AnimatePresence initial={false}>
-          {queuedJobs.map((job, i) => (
-            <QueueCard key={job.id} job={job} index={i} />
-          ))}
-        </AnimatePresence>
-      </div>
+      {isEmpty ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
+          <Inbox className="size-7 text-secondary/30" />
+          <p className="text-sm font-medium text-secondary/50">No files in queue</p>
+          <p className="text-[11px] text-secondary/35">
+            Drop images above or browse to add files.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2">
+            <AnimatePresence initial={false}>
+              {queuedJobs.map((job, i) => (
+                <QueueCard key={job.id} job={job} index={i} />
+              ))}
+            </AnimatePresence>
+          </div>
 
-      <Button
-        variant="primary"
-        size="lg"
-        className="mt-1 w-full"
-        onClick={onConvertAll}
-        disabled={isConverting}
-      >
-        {isConverting ? "Converting…" : `Convert All (${queuedJobs.length})`}
-      </Button>
+          <Button
+            variant="primary"
+            size="lg"
+            className="mt-1 w-full"
+            onClick={onConvertAll}
+            disabled={isConverting}
+          >
+            {isConverting ? "Converting…" : `Convert All (${queuedJobs.length})`}
+          </Button>
+        </>
+      )}
     </div>
   );
 }

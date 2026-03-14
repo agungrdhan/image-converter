@@ -3,7 +3,7 @@
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, Download, RefreshCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, RefreshCw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
 import {
@@ -183,8 +183,6 @@ export default function ConvertedSection() {
     (j) => j.status === "done" && j.outputBlob != null,
   ) as (ConversionJob & { outputBlob: Blob })[];
 
-  if (completedJobs.length === 0) return null;
-
   async function handleDownloadAll() {
     if (doneJobs.length === 1) {
       const job      = doneJobs[0];
@@ -207,6 +205,8 @@ export default function ConvertedSection() {
     saveAs(blob, "converted-images.zip");
   }
 
+  const isEmpty = completedJobs.length === 0;
+
   return (
     <div className="flex flex-col gap-3">
       {/* Toolbar */}
@@ -215,32 +215,44 @@ export default function ConvertedSection() {
           Converted ({completedJobs.length})
         </span>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={clearCompleted}
-            className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
-          >
-            Clear All
-          </button>
+        {!isEmpty && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={clearCompleted}
+              className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
+            >
+              Clear All
+            </button>
 
-          {doneJobs.length >= 2 && (
-            <Button variant="secondary" size="sm" onClick={handleDownloadAll}>
-              <Download className="size-3" />
-              Download All ({doneJobs.length})
-            </Button>
-          )}
+            {doneJobs.length >= 2 && (
+              <Button variant="secondary" size="sm" onClick={handleDownloadAll}>
+                <Download className="size-3" />
+                Download All ({doneJobs.length})
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Empty state */}
+      {isEmpty ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
+          <CheckCircle2 className="size-7 text-secondary/30" />
+          <p className="text-sm font-medium text-secondary/50">No converted files yet</p>
+          <p className="text-[11px] text-secondary/35">
+            Converted files will appear here.
+          </p>
         </div>
-      </div>
-
-      {/* Cards */}
-      <div className="flex flex-col gap-2">
-        <AnimatePresence initial={false}>
-          {completedJobs.map((job, i) => (
-            <ConvertedCard key={job.id} job={job} index={i} />
-          ))}
-        </AnimatePresence>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <AnimatePresence initial={false}>
+            {completedJobs.map((job, i) => (
+              <ConvertedCard key={job.id} job={job} index={i} />
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 }

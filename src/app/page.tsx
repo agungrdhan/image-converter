@@ -14,7 +14,6 @@ export default function Home() {
   const jobs      = useConverterStore((s) => s.jobs);
   const updateJob = useConverterStore((s) => s.updateJob);
 
-  const hasJobs      = jobs.length > 0;
   const isConverting = jobs.some((j) => j.status === "processing");
 
   // ---------------------------------------------------------------------------
@@ -97,35 +96,31 @@ export default function Home() {
         <DropZone onFilesAccepted={addJobs} />
       </section>
 
-      {/* Global default settings — only when there are jobs */}
-      {hasJobs && (
-        <section className="w-full rounded-2xl border border-surface-elevated bg-surface p-6">
-          <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-secondary/60">
-            Default settings for new files
-          </p>
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-10">
-            <div className="flex-1">
-              <FormatSelector />
-            </div>
-            <div className="h-px w-full bg-surface-elevated sm:hidden" />
-            <div className="w-px self-stretch bg-surface-elevated max-sm:hidden" />
-            <div className="flex-1">
-              <QualityControl />
-            </div>
+      {/* Global default settings */}
+      <section className="w-full rounded-2xl border border-surface-elevated bg-surface p-6">
+        <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-secondary/60">
+          Default settings for new files
+        </p>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-10">
+          <div className="flex-1">
+            <FormatSelector />
           </div>
-        </section>
-      )}
+          <div className="h-px w-full bg-surface-elevated sm:hidden" />
+          <div className="w-px self-stretch bg-surface-elevated max-sm:hidden" />
+          <div className="flex-1">
+            <QualityControl />
+          </div>
+        </div>
+      </section>
 
       {/* Two-column grid: Queue (left) | Converted (right) */}
-      {hasJobs && (
-        <section className="grid w-full grid-cols-1 items-start gap-8 lg:grid-cols-2">
-          <QueueSection
-            onConvertAll={handleConvertAll}
-            isConverting={isConverting}
-          />
-          <ConvertedSection />
-        </section>
-      )}
+      <section className="grid w-full grid-cols-1 items-start gap-8 lg:grid-cols-2">
+        <QueueSection
+          onConvertAll={handleConvertAll}
+          isConverting={isConverting}
+        />
+        <ConvertedSection />
+      </section>
     </div>
   );
 }
