@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 export type ConversionStatus = "queued" | "processing" | "done" | "error";
+export type CompressionMode  = "quality" | "targetSize";
 
 export interface ConversionJob {
   id: string;
@@ -9,30 +10,47 @@ export interface ConversionJob {
   fileSize: number;
   sourceFormat: string;
   targetFormat: string;
+  /** Encoding quality (1–100). In targetSize mode this is filled in after
+   *  conversion with the quality the binary search settled on. */
   quality: number;
+  compressionMode: CompressionMode;
+  /** Target output size in KB. Only relevant when compressionMode is 'targetSize'. */
+  targetSizeKB: number | null;
   status: ConversionStatus;
   progress: number;
   outputBlob: Blob | null;
   outputSize: number | null;
   errorMessage: string | null;
+  /** Number of encode passes the binary search ran (targetSize mode only). */
+  optimizationAttempts: number | null;
+  /** True when even quality=1 produced output exceeding the target size. */
+  targetImpossible: boolean;
 }
 
 interface ConverterState {
   jobs: ConversionJob[];
   defaultTargetFormat: string;
   defaultQuality: number;
+  defaultCompressionMode: CompressionMode;
+  defaultTargetSizeKB: number | null;
 }
+
+type JobSettings = Partial<{
+  targetFormat: string;
+  quality: number;
+  compressionMode: CompressionMode;
+  targetSizeKB: number | null;
+}>;
 
 interface ConverterActions {
   addJobs: (files: File[]) => void;
   removeJob: (id: string) => void;
   updateJob: (id: string, patch: Partial<ConversionJob>) => void;
-  updateJobSettings: (
-    id: string,
-    settings: Partial<{ targetFormat: string; quality: number }>
-  ) => void;
+  updateJobSettings: (id: string, settings: JobSettings) => void;
   setTargetFormat: (format: string) => void;
   setQuality: (quality: number) => void;
+  setCompressionMode: (mode: CompressionMode) => void;
+  setTargetSizeKB: (kb: number | null) => void;
   clearCompleted: () => void;
   reconvertJob: (id: string) => void;
   moveToQueue: (id: string) => void;
@@ -40,8 +58,10 @@ interface ConverterActions {
 
 type ConverterStore = ConverterState & ConverterActions;
 
-const DEFAULT_QUALITY = 85;
-const DEFAULT_FORMAT = "webp";
+const DEFAULT_QUALITY          = 85;
+const DEFAULT_FORMAT           = "webp";
+const DEFAULT_COMPRESSION_MODE = "quality" satisfies CompressionMode;
+const DEFAULT_TARGET_SIZE_KB   = null;
 
 function deriveSourceFormat(file: File): string {
   const mime = file.type;
@@ -52,25 +72,38 @@ function deriveSourceFormat(file: File): string {
 
 export const useConverterStore = create<ConverterStore>((set, get) => ({
   jobs: [],
-  defaultTargetFormat: DEFAULT_FORMAT,
-  defaultQuality: DEFAULT_QUALITY,
+  defaultTargetFormat:    DEFAULT_FORMAT,
+  defaultQuality:         DEFAULT_QUALITY,
+  defaultCompressionMode: DEFAULT_COMPRESSION_MODE,
+  defaultTargetSizeKB:    DEFAULT_TARGET_SIZE_KB,
 
   addJobs: (files) => {
-    const { defaultTargetFormat, defaultQuality } = get();
+    const {
+      defaultTargetFormat,
+      defaultQuality,
+      defaultCompressionMode,
+      defaultTargetSizeKB,
+    } = get();
+
     const newJobs: ConversionJob[] = files.map((file) => ({
-      id: crypto.randomUUID(),
+      id:                   crypto.randomUUID(),
       file,
-      fileName: file.name,
-      fileSize: file.size,
-      sourceFormat: deriveSourceFormat(file),
-      targetFormat: defaultTargetFormat,
-      quality: defaultQuality,
-      status: "queued",
-      progress: 0,
-      outputBlob: null,
-      outputSize: null,
-      errorMessage: null,
+      fileName:             file.name,
+      fileSize:             file.size,
+      sourceFormat:         deriveSourceFormat(file),
+      targetFormat:         defaultTargetFormat,
+      quality:              defaultQuality,
+      compressionMode:      defaultCompressionMode,
+      targetSizeKB:         defaultTargetSizeKB,
+      status:               "queued",
+      progress:             0,
+      outputBlob:           null,
+      outputSize:           null,
+      errorMessage:         null,
+      optimizationAttempts: null,
+      targetImpossible:     false,
     }));
+
     set((state) => ({ jobs: [...state.jobs, ...newJobs] }));
   },
 
@@ -87,9 +120,10 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...settings } : j)),
     })),
 
-  setTargetFormat: (format) => set({ defaultTargetFormat: format }),
-
-  setQuality: (quality) => set({ defaultQuality: quality }),
+  setTargetFormat:    (format) => set({ defaultTargetFormat: format }),
+  setQuality:         (quality) => set({ defaultQuality: quality }),
+  setCompressionMode: (mode) => set({ defaultCompressionMode: mode }),
+  setTargetSizeKB:    (kb) => set({ defaultTargetSizeKB: kb }),
 
   clearCompleted: () =>
     set((state) => ({
@@ -100,8 +134,17 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
     set((state) => ({
       jobs: state.jobs.map((j) =>
         j.id === id
-          ? { ...j, status: "queued", progress: 0, outputBlob: null, outputSize: null, errorMessage: null }
-          : j
+          ? {
+              ...j,
+              status:               "queued",
+              progress:             0,
+              outputBlob:           null,
+              outputSize:           null,
+              errorMessage:         null,
+              optimizationAttempts: null,
+              targetImpossible:     false,
+            }
+          : j,
       ),
     })),
 

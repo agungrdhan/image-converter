@@ -100,6 +100,30 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
           </p>
         )}
 
+        {/* Target-size mode — auto quality result */}
+        {isDone && job.compressionMode === "targetSize" && job.optimizationAttempts != null && (
+          <div className="mt-1.5 flex flex-col gap-0.5">
+            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-secondary/70">
+              <span>
+                Auto quality:{" "}
+                <span className="font-semibold text-accent">{job.quality}</span>
+              </span>
+              {!job.targetImpossible && (
+                <span className="text-secondary/40">
+                  · optimized in {job.optimizationAttempts}{" "}
+                  {job.optimizationAttempts === 1 ? "pass" : "passes"}
+                </span>
+              )}
+            </p>
+            {job.targetImpossible && (
+              <p className="flex items-center gap-1 text-[11px] font-medium text-amber-500">
+                <span>⚠</span>
+                <span>Target not reachable — encoded at minimum quality</span>
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Error message */}
         {isError && job.errorMessage && (
           <p className="mt-1.5 truncate text-[11px] font-medium text-error" title={job.errorMessage}>

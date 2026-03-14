@@ -8,9 +8,16 @@
  * Usage:
  *   import { workerPool } from "@/lib/worker/worker-pool";
  *   const blob = await workerPool.convert(file, "jpeg", "webp", 85);
+ *   const result = await workerPool.convertTargetSize(file, "jpeg", "webp", 500 * 1024);
  */
 
-import type { ConvertRequest, WorkerOutMessage } from "./convert-worker";
+import type {
+  ConvertRequest,
+  ConvertTargetSizeRequest,
+  ConvertTargetSizeResult,
+  WorkerOutMessage,
+} from "./convert-worker";
+import type { TargetSizeResult } from "@/lib/utils/target-size-encoder";
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -21,7 +28,8 @@ interface WorkerEntry {
   busy: boolean;
 }
 
-interface QueuedJob {
+interface QueuedConvertJob {
+  kind: "convert";
   fileBuffer: ArrayBuffer;
   sourceFormat: string;
   targetFormat: string;
@@ -30,6 +38,18 @@ interface QueuedJob {
   reject: (err: Error) => void;
 }
 
+interface QueuedTargetSizeJob {
+  kind: "targetSize";
+  fileBuffer: ArrayBuffer;
+  sourceFormat: string;
+  targetFormat: string;
+  targetSizeBytes: number;
+  resolve: (result: TargetSizeResult) => void;
+  reject: (err: Error) => void;
+}
+
+type QueuedJob = QueuedConvertJob | QueuedTargetSizeJob;
+
 // ---------------------------------------------------------------------------
 // WorkerPool class
 // ---------------------------------------------------------------------------
@@ -37,7 +57,7 @@ interface QueuedJob {
 export class WorkerPool {
   readonly maxWorkers: number;
   private readonly workers: WorkerEntry[] = [];
-  private readonly queue: QueuedJob[] = [];
+  private readonly queue: QueuedJob[]     = [];
 
   constructor() {
     this.maxWorkers = Math.min(
@@ -49,11 +69,7 @@ export class WorkerPool {
   }
 
   /**
-   * Converts a file to the target format.
-   *
-   * Reads the file as an ArrayBuffer, finds or creates a free Worker,
-   * and returns a Promise that resolves with the encoded Blob.
-   * Jobs are queued when all Workers are busy.
+   * Converts a file to the target format at a fixed quality level.
    */
   async convert(
     file: File,
@@ -61,12 +77,11 @@ export class WorkerPool {
     targetFormat: string,
     quality: number,
   ): Promise<Blob> {
-    // Read before entering the Promise constructor so any File API errors
-    // reject the returned Promise naturally (async throws propagate).
     const fileBuffer = await file.arrayBuffer();
 
     return new Promise<Blob>((resolve, reject) => {
-      const job: QueuedJob = {
+      const job: QueuedConvertJob = {
+        kind: "convert",
         fileBuffer,
         sourceFormat,
         targetFormat,
@@ -74,19 +89,35 @@ export class WorkerPool {
         resolve,
         reject,
       };
+      this.dispatch(job);
+    });
+  }
 
-      const freeEntry = this.workers.find((e) => !e.busy);
+  /**
+   * Converts a file to the target format using binary search to find the
+   * highest quality that keeps the output under targetSizeBytes.
+   * Returns the full TargetSizeResult including the quality chosen and
+   * number of encode passes.
+   */
+  async convertTargetSize(
+    file: File,
+    sourceFormat: string,
+    targetFormat: string,
+    targetSizeBytes: number,
+  ): Promise<TargetSizeResult> {
+    const fileBuffer = await file.arrayBuffer();
 
-      if (freeEntry) {
-        // Re-use an idle worker
-        this.runJob(freeEntry, job);
-      } else if (this.workers.length < this.maxWorkers) {
-        // Spawn a new worker (we still have capacity)
-        this.runJob(this.spawnWorker(), job);
-      } else {
-        // All workers busy — enqueue for the next available slot
-        this.queue.push(job);
-      }
+    return new Promise<TargetSizeResult>((resolve, reject) => {
+      const job: QueuedTargetSizeJob = {
+        kind: "targetSize",
+        fileBuffer,
+        sourceFormat,
+        targetFormat,
+        targetSizeBytes,
+        resolve,
+        reject,
+      };
+      this.dispatch(job);
     });
   }
 
@@ -99,12 +130,24 @@ export class WorkerPool {
       worker.terminate();
     }
     this.workers.length = 0;
-    this.queue.length = 0;
+    this.queue.length   = 0;
   }
 
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
+
+  private dispatch(job: QueuedJob): void {
+    const freeEntry = this.workers.find((e) => !e.busy);
+
+    if (freeEntry) {
+      this.runJob(freeEntry, job);
+    } else if (this.workers.length < this.maxWorkers) {
+      this.runJob(this.spawnWorker(), job);
+    } else {
+      this.queue.push(job);
+    }
+  }
 
   private spawnWorker(): WorkerEntry {
     const worker = new Worker(
@@ -123,39 +166,67 @@ export class WorkerPool {
       entry.worker.removeEventListener("message", onMessage);
       entry.worker.removeEventListener("error", onError);
       entry.busy = false;
-      // Dispatch the next queued job to this now-free worker
       this.dequeue(entry);
     };
 
     const onMessage = (event: MessageEvent<WorkerOutMessage>) => {
       cleanup();
-      if (event.data.type === "result") {
-        job.resolve(event.data.blob);
-      } else {
-        job.reject(new Error(event.data.message));
+
+      const data = event.data;
+
+      if (data.type === "error") {
+        job.reject(new Error(data.message));
+        return;
       }
+
+      if (data.type === "result" && job.kind === "convert") {
+        job.resolve(data.blob);
+        return;
+      }
+
+      if (data.type === "targetSizeResult" && job.kind === "targetSize") {
+        const r = data as ConvertTargetSizeResult;
+        job.resolve({
+          blob:             r.blob,
+          quality:          r.quality,
+          attempts:         r.attempts,
+          targetImpossible: r.targetImpossible,
+          losslessFormat:   r.losslessFormat,
+        });
+        return;
+      }
+
+      // Unexpected message shape — treat as error
+      job.reject(new Error("Unexpected worker response"));
     };
 
     const onError = (event: ErrorEvent) => {
       cleanup();
-      job.reject(
-        new Error(event.message || "Conversion worker crashed unexpectedly"),
-      );
+      job.reject(new Error(event.message || "Conversion worker crashed unexpectedly"));
     };
 
     entry.worker.addEventListener("message", onMessage);
     entry.worker.addEventListener("error", onError);
 
-    const request: ConvertRequest = {
-      type: "convert",
-      fileBuffer: job.fileBuffer,
-      sourceFormat: job.sourceFormat,
-      targetFormat: job.targetFormat,
-      quality: job.quality,
-    };
-
-    // Transfer the ArrayBuffer to the worker with zero-copy
-    entry.worker.postMessage(request, [job.fileBuffer]);
+    if (job.kind === "convert") {
+      const request: ConvertRequest = {
+        type:         "convert",
+        fileBuffer:   job.fileBuffer,
+        sourceFormat: job.sourceFormat,
+        targetFormat: job.targetFormat,
+        quality:      job.quality,
+      };
+      entry.worker.postMessage(request, [job.fileBuffer]);
+    } else {
+      const request: ConvertTargetSizeRequest = {
+        type:            "convertTargetSize",
+        fileBuffer:      job.fileBuffer,
+        sourceFormat:    job.sourceFormat,
+        targetFormat:    job.targetFormat,
+        targetSizeBytes: job.targetSizeBytes,
+      };
+      entry.worker.postMessage(request, [job.fileBuffer]);
+    }
   }
 
   private dequeue(entry: WorkerEntry): void {

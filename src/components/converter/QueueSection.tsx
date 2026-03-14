@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, ChevronDown, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Crosshair, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
-import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
+import { useConverterStore, type CompressionMode, type ConversionJob } from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
 
 // ---------------------------------------------------------------------------
@@ -18,6 +18,14 @@ const FORMAT_OPTIONS = [
   { id: "avif", display: "AVIF" },
   { id: "jxl",  display: "JXL"  },
   { id: "qoi",  display: "QOI"  },
+] as const;
+
+const SIZE_PRESETS = [
+  { label: "100 KB", kb: 100  },
+  { label: "250 KB", kb: 250  },
+  { label: "500 KB", kb: 500  },
+  { label: "1 MB",   kb: 1024 },
+  { label: "2 MB",   kb: 2048 },
 ] as const;
 
 const LOSSLESS_FORMATS = new Set(["png", "qoi"]);
@@ -136,19 +144,71 @@ function FormatDropdown({
 }
 
 // ---------------------------------------------------------------------------
-// InlineQuality
+// CompressionControl — per-job mode toggle + value editor
 // ---------------------------------------------------------------------------
 
-function InlineQuality({
-  value,
-  isLossless,
+type SizeUnit = "KB" | "MB";
+
+function targetSizeLabel(kb: number): string {
+  return kb >= 1024
+    ? `≤ ${(kb / 1024).toFixed(kb % 1024 === 0 ? 0 : 1)} MB`
+    : `≤ ${kb} KB`;
+}
+
+function ModeToggle({
+  mode,
   onChange,
 }: {
-  value: number;
-  isLossless: boolean;
-  onChange: (q: number) => void;
+  mode: CompressionMode;
+  onChange: (m: CompressionMode) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex rounded-md border border-surface-elevated bg-canvas p-0.5 gap-0.5">
+      {(["quality", "targetSize"] as const).map((m) => {
+        const active = mode === m;
+        return (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onChange(m)}
+            className={[
+              "inline-flex cursor-pointer select-none items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+              active ? "bg-accent text-white" : "text-secondary hover:text-primary",
+            ].join(" ")}
+            aria-pressed={active}
+          >
+            {m === "quality"
+              ? <><SlidersHorizontal className="size-2.5" /> Quality</>
+              : <><Crosshair className="size-2.5" /> Size</>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CompressionControl({
+  job,
+  onUpdate,
+}: {
+  job: ConversionJob;
+  onUpdate: (s: Partial<{ compressionMode: CompressionMode; quality: number; targetSizeKB: number | null }>) => void;
+}) {
+  const [open, setOpen]           = useState(false);
+  const [customKB, setCustomKB]   = useState("");
+  const [unit, setUnit]           = useState<SizeUnit>("KB");
+  const ref                       = useRef<HTMLDivElement>(null);
+
+  const isLossless = LOSSLESS_FORMATS.has(job.targetFormat);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: PointerEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
 
   if (isLossless) {
     return (
@@ -158,36 +218,144 @@ function InlineQuality({
     );
   }
 
+  // Trigger label
+  const triggerLabel =
+    job.compressionMode === "targetSize" && job.targetSizeKB != null
+      ? targetSizeLabel(job.targetSizeKB)
+      : job.compressionMode === "targetSize"
+      ? "≤ ?"
+      : `Q${job.quality}`;
+
+  function applyCustom() {
+    const num = parseFloat(customKB);
+    if (!Number.isFinite(num) || num <= 0) return;
+    const kb = unit === "MB" ? Math.round(num * 1024) : Math.round(num);
+    onUpdate({ targetSizeKB: kb });
+    setCustomKB("");
+  }
+
   return (
-    <div className="flex items-center gap-1.5">
+    <div ref={ref} className="relative">
+      {/* Trigger */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="cursor-pointer select-none text-[10px] font-semibold tabular-nums text-secondary transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
-        aria-label={`Quality ${value}, click to adjust`}
+        className={[
+          "cursor-pointer select-none rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent",
+          job.compressionMode === "targetSize"
+            ? "bg-accent/15 text-accent hover:bg-accent/25"
+            : "text-secondary hover:text-primary",
+        ].join(" ")}
+        aria-label="Compression settings, click to adjust"
+        aria-expanded={open}
       >
-        Q{value}
+        {triggerLabel}
       </button>
 
+      {/* Popover */}
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: "auto" }}
-            exit={{    opacity: 0, width: 0     }}
-            transition={{ duration: 0.15 }}
-            className="overflow-hidden"
+            initial={{ opacity: 0, y: -4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0,  scale: 1    }}
+            exit={{    opacity: 0, y: -4, scale: 0.97 }}
+            transition={{ duration: 0.13 }}
+            className="absolute left-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-surface-elevated bg-canvas p-3 shadow-xl flex flex-col gap-2.5"
           >
-            <input
-              type="range"
-              min={1}
-              max={100}
-              step={1}
-              value={value}
-              onChange={(e) => onChange(Number(e.target.value))}
-              className="h-1 w-20 cursor-pointer accent-accent"
-              aria-label="Quality"
+            {/* Mode toggle */}
+            <ModeToggle
+              mode={job.compressionMode}
+              onChange={(m) => onUpdate({ compressionMode: m })}
             />
+
+            {/* Quality panel */}
+            {job.compressionMode === "quality" && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={job.quality}
+                    onChange={(e) => onUpdate({ quality: Number(e.target.value) })}
+                    className="h-1 flex-1 cursor-pointer accent-accent"
+                    aria-label="Quality"
+                  />
+                  <span className="w-7 shrink-0 text-right text-[11px] font-semibold tabular-nums text-primary">
+                    {job.quality}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {[75, 85, 95, 100].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => onUpdate({ quality: q })}
+                      className={[
+                        "cursor-pointer rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                        job.quality === q
+                          ? "bg-accent text-white"
+                          : "bg-surface-elevated text-secondary hover:text-primary",
+                      ].join(" ")}
+                    >
+                      {q === 100 ? "Max" : q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Target size panel */}
+            {job.compressionMode === "targetSize" && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap gap-1">
+                  {SIZE_PRESETS.map((p) => (
+                    <button
+                      key={p.kb}
+                      type="button"
+                      onClick={() => onUpdate({ targetSizeKB: p.kb })}
+                      className={[
+                        "cursor-pointer rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                        job.targetSizeKB === p.kb
+                          ? "bg-accent text-white"
+                          : "bg-surface-elevated text-secondary hover:text-primary",
+                      ].join(" ")}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Custom input */}
+                <div className="flex items-center overflow-hidden rounded-lg border border-surface-elevated bg-surface focus-within:border-accent/60 focus-within:ring-1 focus-within:ring-accent/30 transition-colors">
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Custom…"
+                    value={customKB}
+                    onChange={(e) => setCustomKB(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && applyCustom()}
+                    className="min-w-0 flex-1 bg-transparent px-2 py-1 text-[11px] text-primary placeholder:text-secondary/40 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                  <select
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value as SizeUnit)}
+                    className="cursor-pointer border-l border-surface-elevated bg-surface-elevated px-1.5 py-1 text-[10px] font-medium text-secondary focus:outline-none"
+                  >
+                    <option value="KB">KB</option>
+                    <option value="MB">MB</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={applyCustom}
+                    className="cursor-pointer border-l border-surface-elevated bg-surface-elevated px-2 py-1 text-[10px] font-semibold text-secondary transition-colors hover:text-primary"
+                  >
+                    Set
+                  </button>
+                </div>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -202,8 +370,6 @@ function InlineQuality({
 function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
   const removeJob         = useConverterStore((s) => s.removeJob);
   const updateJobSettings = useConverterStore((s) => s.updateJobSettings);
-
-  const isLossless = LOSSLESS_FORMATS.has(job.targetFormat);
 
   return (
     <motion.div
@@ -235,10 +401,9 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
           <span className="text-[10px] text-secondary">
             {formatFileSize(job.fileSize)}
           </span>
-          <InlineQuality
-            value={job.quality}
-            isLossless={isLossless}
-            onChange={(q) => updateJobSettings(job.id, { quality: q })}
+          <CompressionControl
+            job={job}
+            onUpdate={(s) => updateJobSettings(job.id, s)}
           />
         </div>
       </div>

@@ -18,7 +18,7 @@ export default function Home() {
   const isConverting = jobs.some((j) => j.status === "processing");
 
   // ---------------------------------------------------------------------------
-  // Conversion — each job uses its own targetFormat and quality
+  // Conversion — branches on each job's compressionMode
   // ---------------------------------------------------------------------------
 
   async function handleConvertAll() {
@@ -30,24 +30,44 @@ export default function Home() {
       try {
         const sourceFormat = await detectImageFormat(job.file);
 
-        const blob = await workerPool.convert(
-          job.file,
-          sourceFormat,
-          job.targetFormat,
-          job.quality,
-        );
+        if (job.compressionMode === "targetSize") {
+          const targetSizeBytes = (job.targetSizeKB ?? 500) * 1024;
 
-        updateJob(job.id, {
-          status: "done",
-          progress: 100,
-          outputBlob: blob,
-          outputSize: blob.size,
-        });
+          const result = await workerPool.convertTargetSize(
+            job.file,
+            sourceFormat,
+            job.targetFormat,
+            targetSizeBytes,
+          );
+
+          updateJob(job.id, {
+            status:               "done",
+            progress:             100,
+            outputBlob:           result.blob,
+            outputSize:           result.blob.size,
+            quality:              result.quality,
+            optimizationAttempts: result.attempts,
+            targetImpossible:     result.targetImpossible,
+          });
+        } else {
+          const blob = await workerPool.convert(
+            job.file,
+            sourceFormat,
+            job.targetFormat,
+            job.quality,
+          );
+
+          updateJob(job.id, {
+            status:     "done",
+            progress:   100,
+            outputBlob: blob,
+            outputSize: blob.size,
+          });
+        }
       } catch (err) {
         updateJob(job.id, {
-          status: "error",
-          errorMessage:
-            err instanceof Error ? err.message : "Unknown conversion error",
+          status:       "error",
+          errorMessage: err instanceof Error ? err.message : "Unknown conversion error",
         });
       }
     });
