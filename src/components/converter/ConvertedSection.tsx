@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, CheckCircle2, Download, RefreshCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronRight, Download, RefreshCw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
 import {
@@ -34,6 +35,98 @@ function qualityTier(q: number): string {
   return "Compressed";
 }
 
+const LOSSLESS_FORMATS = new Set(["png", "qoi"]);
+
+function targetSizeDisplay(kb: number): string {
+  return kb >= 1024
+    ? `≤ ${(kb / 1024).toFixed(kb % 1024 === 0 ? 0 : 1)} MB`
+    : `≤ ${kb} KB`;
+}
+
+/** One-line human-readable summary of the settings used for a completed job. */
+function settingsSummary(job: ConversionJob): string | null {
+  if (job.status !== "done" && job.status !== "error") return null;
+
+  const fmt       = job.targetFormat.toUpperCase();
+  const isLossless = LOSSLESS_FORMATS.has(job.targetFormat.toLowerCase());
+
+  if (job.compressionMode === "quality") {
+    return isLossless
+      ? `Converted as ${fmt} (lossless)`
+      : `Converted at quality ${job.quality} as ${fmt}`;
+  }
+
+  if (job.compressionMode === "targetSize") {
+    if (job.targetSizeKB == null) return null;
+    const target = targetSizeDisplay(job.targetSizeKB);
+    if (isLossless)             return `Targeted ${target} · as ${fmt} (lossless)`;
+    if (job.alreadyUnderTarget) return `Targeted ${target} · max quality as ${fmt}`;
+    return `Targeted ${target} · auto quality ${job.quality} as ${fmt}`;
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Error helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Maps a raw error string to a user-friendly explanation.
+ * Pattern-matches on the most common failure modes from the WASM pipeline.
+ */
+function friendlyError(raw: string, targetFormat: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("decode")) {
+    return "This file may be corrupted or in an unsupported variant. Try a different file.";
+  }
+  if (lower.includes("encode")) {
+    return `Conversion to ${targetFormat.toUpperCase()} failed. Try a different output format.`;
+  }
+  if (
+    lower.includes("wasm") ||
+    lower.includes("instantiat") ||
+    lower.includes("module") ||
+    lower.includes("load")
+  ) {
+    return "Your browser couldn't load the converter engine. Try Chrome or Edge for best results.";
+  }
+  return "Something went wrong during conversion. Try again or use a different file.";
+}
+
+function ErrorDisplay({ raw, targetFormat }: { raw: string; targetFormat: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="mt-1.5 flex flex-col gap-1.5">
+      <p className="text-[11px] leading-snug text-error/80">
+        {friendlyError(raw, targetFormat)}
+      </p>
+
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-fit cursor-pointer items-center gap-0.5 text-[10px] text-secondary/40 transition-colors hover:text-secondary/70"
+        aria-expanded={open}
+      >
+        <ChevronRight
+          className={[
+            "size-2.5 transition-transform duration-150",
+            open ? "rotate-90" : "",
+          ].join(" ")}
+        />
+        Technical details
+      </button>
+
+      {open && (
+        <p className="break-all font-mono text-[10px] leading-relaxed text-secondary/40">
+          {raw}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Animation variants
 // ---------------------------------------------------------------------------
@@ -52,8 +145,9 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
   const removeJob    = useConverterStore((s) => s.removeJob);
   const reconvertJob = useConverterStore((s) => s.reconvertJob);
 
-  const isDone  = job.status === "done";
-  const isError = job.status === "error";
+  const isDone   = job.status === "done";
+  const isError  = job.status === "error";
+  const summary  = settingsSummary(job);
 
   function handleDownload() {
     if (!job.outputBlob) return;
@@ -110,32 +204,46 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
         {/* Target-size mode — auto quality result */}
         {isDone && job.compressionMode === "targetSize" && job.optimizationAttempts != null && (
           <div className="mt-1.5 flex flex-col gap-0.5">
-            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-secondary/70">
-              <span>
-                Auto quality:{" "}
-                <span className="font-semibold text-accent">{job.quality}</span>
-                <span className="ml-1 text-secondary/50">· {qualityTier(job.quality)}</span>
-              </span>
-              {!job.targetImpossible && (
-                <span className="text-secondary/40">
-                  · optimized in {job.optimizationAttempts}{" "}
-                  {job.optimizationAttempts === 1 ? "pass" : "passes"}
-                </span>
-              )}
-            </p>
-            {job.targetImpossible && (
-              <p className="flex items-center gap-1 text-[11px] font-medium text-amber-500">
-                <span>⚠</span>
-                <span>Target not reachable — encoded at minimum quality</span>
+            {job.alreadyUnderTarget ? (
+              <p className="flex items-center gap-1 text-[11px] font-medium text-success/80">
+                <span>✓</span>
+                <span>Already under target — encoded at maximum quality</span>
               </p>
+            ) : (
+              <>
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-secondary/70">
+                  <span>
+                    Auto quality:{" "}
+                    <span className="font-semibold text-accent">{job.quality}</span>
+                    <span className="ml-1 text-secondary/50">· {qualityTier(job.quality)}</span>
+                  </span>
+                  {!job.targetImpossible && (
+                    <span className="text-secondary/40">
+                      · optimized in {job.optimizationAttempts}{" "}
+                      {job.optimizationAttempts === 1 ? "pass" : "passes"}
+                    </span>
+                  )}
+                </p>
+                {job.targetImpossible && (
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-amber-500">
+                    <span>⚠</span>
+                    <span>Target not reachable — encoded at minimum quality</span>
+                  </p>
+                )}
+              </>
             )}
           </div>
         )}
 
-        {/* Error message */}
+        {/* Error message — friendly text + expandable raw details */}
         {isError && job.errorMessage && (
-          <p className="mt-1.5 truncate text-[11px] font-medium text-error" title={job.errorMessage}>
-            {job.errorMessage}
+          <ErrorDisplay raw={job.errorMessage} targetFormat={job.targetFormat} />
+        )}
+
+        {/* Settings summary — muted one-liner for reconvert reference */}
+        {summary && (
+          <p className="mt-1.5 text-[10px] text-secondary/35">
+            {summary}
           </p>
         )}
       </div>
@@ -153,15 +261,27 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => reconvertJob(job.id)}
-          className="cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-accent/10 hover:text-accent"
-          aria-label={isError ? `Retry ${job.fileName}` : `Reconvert ${job.fileName}`}
-          title={isError ? "Retry" : "Reconvert"}
-        >
-          <RefreshCw className="size-3.5" />
-        </button>
+        {isError ? (
+          <button
+            type="button"
+            onClick={() => reconvertJob(job.id)}
+            className="cursor-pointer inline-flex items-center gap-1 rounded-md border border-error/25 px-2 py-1 text-[11px] font-medium text-error/70 transition-colors hover:border-error/40 hover:bg-error/10 hover:text-error"
+            aria-label={`Retry ${job.fileName}`}
+          >
+            <RefreshCw className="size-3" />
+            Retry
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => reconvertJob(job.id)}
+            className="cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-accent/10 hover:text-accent"
+            aria-label={`Reconvert ${job.fileName}`}
+            title="Reconvert"
+          >
+            <RefreshCw className="size-3.5" />
+          </button>
+        )}
 
         <button
           type="button"

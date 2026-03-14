@@ -28,15 +28,37 @@ const FORMAT_GROUPS: FormatGroup[] = [
   },
 ];
 
-export default function FormatSelector() {
-  const targetFormat = useConverterStore((s) => s.defaultTargetFormat);
+interface FormatSelectorProps {
+  /** Hides the section heading and renders all chips in a single flat row. */
+  compact?: boolean;
+}
+
+export default function FormatSelector({ compact = false }: FormatSelectorProps) {
+  const targetFormat    = useConverterStore((s) => s.defaultTargetFormat);
   const setTargetFormat = useConverterStore((s) => s.setTargetFormat);
+
+  const allFormats = FORMAT_GROUPS.flatMap((g) => g.formats);
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        {allFormats.map((fmt) => (
+          <FormatChip
+            key={fmt.id}
+            format={fmt.display}
+            selected={targetFormat === fmt.id}
+            onClick={() => setTargetFormat(fmt.id)}
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5">
-        <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
-          Output Format
+        <span className="text-xs font-medium text-secondary">
+          Output format
         </span>
         <span className="text-[11px] text-secondary/60">
           Applies to new files. Override per file in the queue.
@@ -44,24 +66,22 @@ export default function FormatSelector() {
       </div>
 
       {/* Mobile: single horizontal scroll row */}
-      <div className="flex gap-6 overflow-x-auto pb-1 sm:hidden">
-        {FORMAT_GROUPS.map((group) =>
-          group.formats.map((fmt) => (
-            <FormatChip
-              key={fmt.id}
-              format={fmt.display}
-              selected={targetFormat === fmt.id}
-              onClick={() => setTargetFormat(fmt.id)}
-            />
-          )),
-        )}
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:hidden">
+        {allFormats.map((fmt) => (
+          <FormatChip
+            key={fmt.id}
+            format={fmt.display}
+            selected={targetFormat === fmt.id}
+            onClick={() => setTargetFormat(fmt.id)}
+          />
+        ))}
       </div>
 
       {/* Desktop: grouped rows */}
       <div className="hidden flex-col gap-3 sm:flex">
         {FORMAT_GROUPS.map((group) => (
           <div key={group.label} className="flex items-center gap-3">
-            <span className="w-14 shrink-0 text-[10px] font-medium uppercase tracking-wider text-secondary">
+            <span className="w-14 shrink-0 text-[10px] font-medium text-secondary/50">
               {group.label}
             </span>
             <div className="flex flex-wrap gap-2">

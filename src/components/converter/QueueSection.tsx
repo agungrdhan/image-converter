@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Square, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Square, Trash2, TriangleAlert } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type CompressionMode, type ConversionJob, type ProcessingPhase } from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
@@ -51,6 +51,43 @@ function phaseLabel(phase: ProcessingPhase | null, pass: number | null): string 
   if (phase === "optimizing") return "Optimizing…";
   if (phase === "encoding")   return pass != null ? `Encoding (pass ${pass})…` : "Encoding…";
   return "Processing…";
+}
+
+// ---------------------------------------------------------------------------
+// Warning helpers
+// ---------------------------------------------------------------------------
+
+/** Normalises format strings so "jpg" and "jpeg" compare equal. */
+function normaliseFormat(fmt: string): string {
+  const l = fmt.toLowerCase();
+  return l === "jpg" ? "jpeg" : l;
+}
+
+/**
+ * Returns an amber warning message for a queued job, or null if none.
+ * The two warnings are mutually exclusive by compressionMode.
+ */
+function queueWarning(job: ConversionJob): string | null {
+  if (job.status !== "queued") return null;
+
+  // Feature 1 — same format in quality mode (lossy re-encode is wasteful)
+  if (
+    job.compressionMode === "quality" &&
+    normaliseFormat(job.sourceFormat) === normaliseFormat(job.targetFormat)
+  ) {
+    return "Same format — consider changing output or using Target Size mode.";
+  }
+
+  // Feature 2 — target size is less than 5% of the original file size
+  if (
+    job.compressionMode === "targetSize" &&
+    job.targetSizeKB != null &&
+    job.targetSizeKB * 1024 < job.fileSize * 0.05
+  ) {
+    return "Very aggressive target — quality may be significantly reduced.";
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,6 +440,7 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
 
   const isProcessing = job.status === "processing";
   const label        = phaseLabel(job.processingPhase, job.processingPass);
+  const warning      = queueWarning(job);
 
   return (
     <motion.div
@@ -413,8 +451,10 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
       animate="visible"
       exit="exit"
       className={[
-        "relative flex items-center gap-3 rounded-xl border bg-surface px-3 py-2.5",
-        isProcessing ? "border-accent/30" : "border-surface-elevated",
+        "relative flex items-start gap-3 rounded-xl border bg-surface px-3 py-2.5",
+        isProcessing    ? "border-accent/30"  :
+        warning         ? "border-amber-500/20" :
+                          "border-surface-elevated",
       ].join(" ")}
     >
       {/* Pulsing border overlay while processing */}
@@ -427,7 +467,9 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
         />
       )}
 
-      <Thumbnail file={job.file} />
+      <div className="mt-0.5 shrink-0">
+        <Thumbnail file={job.file} />
+      </div>
 
       <div className="min-w-0 flex-1">
         <p
@@ -478,29 +520,50 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
             </>
           )}
         </div>
+
+        {/* Inline warning — shown only when queued and a condition is triggered */}
+        <AnimatePresence initial={false}>
+          {warning && (
+            <motion.div
+              key={warning}
+              initial={{ opacity: 0, height: 0, marginTop: 0 }}
+              animate={{ opacity: 1, height: "auto", marginTop: 6 }}
+              exit={{ opacity: 0, height: 0, marginTop: 0 }}
+              transition={{ duration: 0.18 }}
+              className="flex items-start gap-1 overflow-hidden"
+            >
+              <TriangleAlert className="mt-px size-3 shrink-0 text-amber-400" />
+              <span className="text-[10px] leading-tight text-amber-400/90">
+                {warning}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      {isProcessing ? (
-        /* Cancel — terminates the worker and resets job to queued */
-        <button
-          type="button"
-          onClick={() => workerPool.cancel(job.id)}
-          className="shrink-0 cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-amber-500/10 hover:text-amber-400"
-          aria-label={`Cancel processing ${job.fileName}`}
-          title="Cancel"
-        >
-          <Square className="size-3.5" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => removeJob(job.id)}
-          className="shrink-0 cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-error/10 hover:text-error"
-          aria-label={`Remove ${job.fileName}`}
-        >
-          <Trash2 className="size-3.5" />
-        </button>
-      )}
+      <div className="mt-0.5 shrink-0">
+        {isProcessing ? (
+          /* Cancel — terminates the worker and resets job to queued */
+          <button
+            type="button"
+            onClick={() => workerPool.cancel(job.id)}
+            className="cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-amber-500/10 hover:text-amber-400"
+            aria-label={`Cancel processing ${job.fileName}`}
+            title="Cancel"
+          >
+            <Square className="size-3.5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => removeJob(job.id)}
+            className="cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-error/10 hover:text-error"
+            aria-label={`Remove ${job.fileName}`}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        )}
+      </div>
     </motion.div>
   );
 }
@@ -518,15 +581,39 @@ export default function QueueSection({
   onConvertAll,
   isConverting = false,
 }: QueueSectionProps) {
-  const jobs           = useConverterStore((s) => s.jobs);
-  const visibleJobs    = jobs.filter((j) => j.status === "queued" || j.status === "processing");
-  const queuedCount    = jobs.filter((j) => j.status === "queued").length;
+  const jobs            = useConverterStore((s) => s.jobs);
+  const visibleJobs     = jobs.filter((j) => j.status === "queued" || j.status === "processing");
+  const queuedCount     = jobs.filter((j) => j.status === "queued").length;
   const processingCount = jobs.filter((j) => j.status === "processing").length;
-  const isEmpty        = visibleJobs.length === 0;
+  const isEmpty         = visibleJobs.length === 0;
 
   const countLabel = processingCount > 0
     ? `${queuedCount} queued · ${processingCount} processing`
     : String(queuedCount);
+
+  // Platform-aware shortcut label (⌘ on Mac, Ctrl on others)
+  const [isMac, setIsMac] = useState(false);
+  useEffect(() => {
+    setIsMac(/Mac/i.test(navigator.platform));
+  }, []);
+
+  // Keep a stable ref to onConvertAll so the keydown effect doesn't
+  // need to re-register on every render.
+  const onConvertAllRef = useRef(onConvertAll);
+  onConvertAllRef.current = onConvertAll;
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        if (!isConverting && queuedCount > 0) {
+          e.preventDefault();
+          onConvertAllRef.current();
+        }
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isConverting, queuedCount]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -559,11 +646,16 @@ export default function QueueSection({
             onClick={onConvertAll}
             disabled={isConverting || queuedCount === 0}
           >
-            {isConverting
-              ? processingCount > 0
-                ? `Converting (${processingCount})…`
-                : "Converting…"
-              : `Convert All (${queuedCount})`}
+            {isConverting ? (
+              processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
+            ) : (
+              <>
+                {`Convert All (${queuedCount})`}
+                <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
+                  {isMac ? "⌘↵" : "Ctrl↵"}
+                </kbd>
+              </>
+            )}
           </Button>
         </>
       )}

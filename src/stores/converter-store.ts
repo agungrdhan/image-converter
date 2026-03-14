@@ -27,6 +27,9 @@ export interface ConversionJob {
   optimizationAttempts: number | null;
   /** True when even quality=1 produced output exceeding the target size. */
   targetImpossible: boolean;
+  /** True when the source file was already within the target size — binary
+   *  search was skipped and a single max-quality encode was used instead. */
+  alreadyUnderTarget: boolean;
   /** Current phase while status is 'processing'. */
   processingPhase: ProcessingPhase | null;
   /** Current encode pass number (target-size mode binary search). */
@@ -118,6 +121,7 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       errorMessage:         null,
       optimizationAttempts: null,
       targetImpossible:     false,
+      alreadyUnderTarget:   false,
       processingPhase:      null,
       processingPass:       null,
       processingStartedAt:  null,
@@ -176,6 +180,7 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
               errorMessage:         null,
               optimizationAttempts: null,
               targetImpossible:     false,
+              alreadyUnderTarget:   false,
               processingPhase:      null,
               processingPass:       null,
               processingStartedAt:  null,

@@ -46,26 +46,53 @@ export default function Home() {
         if (job.compressionMode === "targetSize") {
           const targetSizeBytes = (job.targetSizeKB ?? 500) * 1024;
 
-          const result = await workerPool.convertTargetSize(
-            job.file,
-            sourceFormat,
-            job.targetFormat,
-            targetSizeBytes,
-            onProgress,
-            job.id,
-          );
+          if (job.fileSize <= targetSizeBytes) {
+            // Source file already fits within the target — skip binary search
+            // and do a single max-quality encode instead.
+            const blob = await workerPool.convert(
+              job.file,
+              sourceFormat,
+              job.targetFormat,
+              100,
+              onProgress,
+              job.id,
+            );
 
-          updateJob(job.id, {
-            status:               "done",
-            progress:             100,
-            outputBlob:           result.blob,
-            outputSize:           result.blob.size,
-            quality:              result.quality,
-            optimizationAttempts: result.attempts,
-            targetImpossible:     result.targetImpossible,
-            processingPhase:      null,
-            processingPass:       null,
-          });
+            updateJob(job.id, {
+              status:               "done",
+              progress:             100,
+              outputBlob:           blob,
+              outputSize:           blob.size,
+              quality:              100,
+              optimizationAttempts: 0,
+              targetImpossible:     false,
+              alreadyUnderTarget:   true,
+              processingPhase:      null,
+              processingPass:       null,
+            });
+          } else {
+            const result = await workerPool.convertTargetSize(
+              job.file,
+              sourceFormat,
+              job.targetFormat,
+              targetSizeBytes,
+              onProgress,
+              job.id,
+            );
+
+            updateJob(job.id, {
+              status:               "done",
+              progress:             100,
+              outputBlob:           result.blob,
+              outputSize:           result.blob.size,
+              quality:              result.quality,
+              optimizationAttempts: result.attempts,
+              targetImpossible:     result.targetImpossible,
+              alreadyUnderTarget:   false,
+              processingPhase:      null,
+              processingPass:       null,
+            });
+          }
         } else {
           const blob = await workerPool.convert(
             job.file,
@@ -114,7 +141,7 @@ export default function Home() {
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="flex flex-col items-center gap-10 py-16">
+    <div className="flex flex-col items-center gap-8 py-16">
       {/* Header */}
       <header className="flex flex-col items-center gap-3 text-center">
         <h1 className="text-4xl font-bold tracking-tight text-primary">
@@ -131,22 +158,25 @@ export default function Home() {
         <DropZone onFilesAccepted={addJobs} />
       </section>
 
-      {/* Global default settings */}
-      <section className="w-full rounded-2xl border border-surface-elevated bg-surface p-6">
-        <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-secondary/60">
-          Default settings for new files
+      {/* Global default settings — compact, no card */}
+      <section className="w-full">
+        <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-secondary/35">
+          Defaults for new files
         </p>
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-10">
-          <div className="flex-1">
-            <FormatSelector />
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-10">
+          <div className="min-w-0 flex-1">
+            <FormatSelector compact />
           </div>
-          <div className="h-px w-full bg-surface-elevated sm:hidden" />
-          <div className="w-px self-stretch bg-surface-elevated max-sm:hidden" />
+          <div className="h-px w-full bg-surface-elevated/60 sm:hidden" />
+          <div className="w-px shrink-0 self-stretch bg-surface-elevated/60 max-sm:hidden" />
           <div className="flex-1">
-            <QualityControl />
+            <QualityControl compact />
           </div>
         </div>
       </section>
+
+      {/* Subtle divider — separates setup area from the work area */}
+      <div className="w-full border-t border-white/6" />
 
       {/* Two-column grid: Queue (left) | Converted (right) */}
       <section className="grid w-full grid-cols-1 items-start gap-8 lg:grid-cols-2">
