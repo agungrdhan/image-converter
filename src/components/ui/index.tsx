@@ -140,55 +140,66 @@ export function FormatChip({
     return () => document.removeEventListener("click", handleClickOutside);
   }, [pinned]);
 
-  const chip = (
-    <button
-      type="button"
-      onClick={onClick}
-      className={[
-        "inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
-        selected
-          ? "border-accent bg-accent/20 text-accent-muted"
-          : "border-surface-elevated bg-surface text-secondary hover:border-accent/50 hover:text-primary",
-        className,
-      ]
-        .join(" ")
-        .trim()}
-    >
-      {format.toUpperCase()}
-    </button>
-  );
+  const chipBaseClasses = [
+    "inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+    selected
+      ? "border-accent bg-accent/20 text-accent-muted"
+      : "border-surface-elevated bg-surface text-secondary hover:border-accent/50 hover:text-primary",
+    className,
+  ]
+    .join(" ")
+    .trim();
 
-  if (!tooltip) return chip;
+  if (!tooltip) {
+    return (
+      <button type="button" onClick={onClick} className={chipBaseClasses}>
+        {format.toUpperCase()}
+      </button>
+    );
+  }
 
   const showTooltip = hovered || pinned;
 
   return (
-    <div ref={wrapperRef} className="relative inline-flex items-center gap-1">
-      {chip}
+    <div ref={wrapperRef} className="relative inline-flex">
       <div
-        className="relative flex"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        role="button"
+        tabIndex={0}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+        className={chipBaseClasses}
       >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPinned((p) => !p);
-          }}
-          className="rounded-full p-0.5 text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
-          aria-label={`Info about ${format}`}
+        {format.toUpperCase()}
+        <span
+          className="relative flex shrink-0"
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
         >
-          <Info className="size-3.5" strokeWidth={2} />
-        </button>
-        {showTooltip && (
-          <span
-            role="tooltip"
-            className="absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 rounded-lg border border-surface-elevated bg-canvas px-2.5 py-2 text-left text-[11px] leading-snug text-secondary shadow-xl"
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPinned((p) => !p);
+            }}
+            className="rounded-full p-0.5 text-current opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+            aria-label={`Info about ${format}`}
           >
-            {tooltip}
-          </span>
-        )}
+            <Info className="size-3.5" strokeWidth={2} />
+          </button>
+          {showTooltip && (
+            <span
+              role="tooltip"
+              className="absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 rounded-lg border border-surface-elevated bg-canvas px-2.5 py-2 text-left text-[11px] leading-snug text-secondary shadow-xl"
+            >
+              {tooltip}
+            </span>
+          )}
+        </span>
       </div>
     </div>
   );
