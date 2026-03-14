@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
-import { useConverterStore, type CompressionMode, type ConversionJob } from "@/stores/converter-store";
+import { useConverterStore, type CompressionMode, type ConversionJob, type ProcessingPhase } from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
 
 // ---------------------------------------------------------------------------
@@ -41,6 +41,37 @@ const cardVariants: Variants = {
 };
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function phaseLabel(phase: ProcessingPhase | null, pass: number | null): string {
+  if (!phase) return "Processing…";
+  if (phase === "decoding")   return "Decoding…";
+  if (phase === "optimizing") return "Optimizing…";
+  if (phase === "encoding")   return pass != null ? `Encoding (pass ${pass})…` : "Encoding…";
+  return "Processing…";
+}
+
+// ---------------------------------------------------------------------------
+// ElapsedTimer
+// ---------------------------------------------------------------------------
+
+function ElapsedTimer({ startedAt }: { startedAt: number }) {
+  const [elapsed, setElapsed] = useState(() => Date.now() - startedAt);
+
+  useEffect(() => {
+    const id = setInterval(() => setElapsed(Date.now() - startedAt), 100);
+    return () => clearInterval(id);
+  }, [startedAt]);
+
+  return (
+    <span className="tabular-nums text-[10px] text-secondary">
+      {(elapsed / 1000).toFixed(1)}s
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Thumbnail
 // ---------------------------------------------------------------------------
 
@@ -72,9 +103,11 @@ function Thumbnail({ file }: { file: File }) {
 function FormatDropdown({
   value,
   onChange,
+  disabled,
 }: {
   value: string;
   onChange: (fmt: string) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -94,8 +127,9 @@ function FormatDropdown({
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex cursor-pointer items-center gap-0.5 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+        onClick={() => !disabled && setOpen((o) => !o)}
+        disabled={disabled}
+        className="inline-flex cursor-pointer items-center gap-0.5 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Target format: ${value}. Click to change.`}
@@ -371,6 +405,9 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
   const removeJob         = useConverterStore((s) => s.removeJob);
   const updateJobSettings = useConverterStore((s) => s.updateJobSettings);
 
+  const isProcessing = job.status === "processing";
+  const label        = phaseLabel(job.processingPhase, job.processingPass);
+
   return (
     <motion.div
       layout
@@ -379,8 +416,21 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="flex items-center gap-3 rounded-xl border border-surface-elevated bg-surface px-3 py-2.5"
+      className={[
+        "relative flex items-center gap-3 rounded-xl border bg-surface px-3 py-2.5",
+        isProcessing ? "border-accent/30" : "border-surface-elevated",
+      ].join(" ")}
     >
+      {/* Pulsing border overlay while processing */}
+      {isProcessing && (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-xl border border-accent/60"
+          animate={{ opacity: [0.25, 0.75, 0.25] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
+
       <Thumbnail file={job.file} />
 
       <div className="min-w-0 flex-1">
@@ -397,25 +447,54 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
           <FormatDropdown
             value={job.targetFormat}
             onChange={(fmt) => updateJobSettings(job.id, { targetFormat: fmt })}
+            disabled={isProcessing}
           />
-          <span className="text-[10px] text-secondary">
-            {formatFileSize(job.fileSize)}
-          </span>
-          <CompressionControl
-            job={job}
-            onUpdate={(s) => updateJobSettings(job.id, s)}
-          />
+
+          {isProcessing ? (
+            /* Processing state — animated phase label + elapsed timer */
+            <div className="flex items-center gap-1.5">
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={label}
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.18 }}
+                  className="text-[10px] font-medium text-accent"
+                >
+                  {label}
+                </motion.span>
+              </AnimatePresence>
+              {job.processingStartedAt != null && (
+                <ElapsedTimer startedAt={job.processingStartedAt} />
+              )}
+            </div>
+          ) : (
+            /* Default queued state — file size + compression control */
+            <>
+              <span className="text-[10px] text-secondary">
+                {formatFileSize(job.fileSize)}
+              </span>
+              <CompressionControl
+                job={job}
+                onUpdate={(s) => updateJobSettings(job.id, s)}
+              />
+            </>
+          )}
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => removeJob(job.id)}
-        className="shrink-0 cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-error/10 hover:text-error"
-        aria-label={`Remove ${job.fileName}`}
-      >
-        <Trash2 className="size-3.5" />
-      </button>
+      {/* Hide remove button while processing to avoid orphaned workers */}
+      {!isProcessing && (
+        <button
+          type="button"
+          onClick={() => removeJob(job.id)}
+          className="shrink-0 cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-error/10 hover:text-error"
+          aria-label={`Remove ${job.fileName}`}
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
     </motion.div>
   );
 }
@@ -433,14 +512,20 @@ export default function QueueSection({
   onConvertAll,
   isConverting = false,
 }: QueueSectionProps) {
-  const jobs       = useConverterStore((s) => s.jobs);
-  const queuedJobs = jobs.filter((j) => j.status === "queued");
-  const isEmpty    = queuedJobs.length === 0;
+  const jobs           = useConverterStore((s) => s.jobs);
+  const visibleJobs    = jobs.filter((j) => j.status === "queued" || j.status === "processing");
+  const queuedCount    = jobs.filter((j) => j.status === "queued").length;
+  const processingCount = jobs.filter((j) => j.status === "processing").length;
+  const isEmpty        = visibleJobs.length === 0;
+
+  const countLabel = processingCount > 0
+    ? `${queuedCount} queued · ${processingCount} processing`
+    : String(queuedCount);
 
   return (
     <div className="flex flex-col gap-3">
       <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
-        Queue ({queuedJobs.length})
+        Queue ({countLabel})
       </span>
 
       {isEmpty ? (
@@ -455,7 +540,7 @@ export default function QueueSection({
         <>
           <div className="flex flex-col gap-2">
             <AnimatePresence initial={false}>
-              {queuedJobs.map((job, i) => (
+              {visibleJobs.map((job, i) => (
                 <QueueCard key={job.id} job={job} index={i} />
               ))}
             </AnimatePresence>
@@ -466,9 +551,13 @@ export default function QueueSection({
             size="lg"
             className="mt-1 w-full"
             onClick={onConvertAll}
-            disabled={isConverting}
+            disabled={isConverting || queuedCount === 0}
           >
-            {isConverting ? "Converting…" : `Convert All (${queuedJobs.length})`}
+            {isConverting
+              ? processingCount > 0
+                ? `Converting (${processingCount})…`
+                : "Converting…"
+              : `Convert All (${queuedCount})`}
           </Button>
         </>
       )}

@@ -27,6 +27,7 @@ export async function encodeToTargetSize(
   targetFormat: string,
   targetSizeBytes: number,
   encodeFn: (imageData: ImageData, quality: number) => Promise<Blob>,
+  onProgress?: (pass: number) => void,
 ): Promise<TargetSizeResult> {
   // Lossless formats — quality is meaningless, return single encode immediately.
   if (LOSSLESS_FORMATS.has(targetFormat.toLowerCase())) {
@@ -49,6 +50,7 @@ export async function encodeToTargetSize(
 
   // Always encode at quality 1 first so we have a fallback if every attempt
   // exceeds the target.
+  onProgress?.(1);
   const floorBlob = await encodeFn(imageData, 1);
   attempts++;
 
@@ -61,8 +63,14 @@ export async function encodeToTargetSize(
     const mid = (low + high) >> 1;
 
     // Skip re-encoding quality 1 — we already have it.
-    const blob = mid === 1 ? floorBlob : await encodeFn(imageData, mid);
-    if (mid !== 1) attempts++;
+    let blob: Blob;
+    if (mid === 1) {
+      blob = floorBlob;
+    } else {
+      onProgress?.(attempts + 1);
+      blob = await encodeFn(imageData, mid);
+      attempts++;
+    }
 
     if (blob.size <= targetSizeBytes) {
       bestBlob    = blob;

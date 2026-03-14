@@ -3,6 +3,8 @@ import { create } from "zustand";
 export type ConversionStatus = "queued" | "processing" | "done" | "error";
 export type CompressionMode  = "quality" | "targetSize";
 
+export type ProcessingPhase = "decoding" | "encoding" | "optimizing";
+
 export interface ConversionJob {
   id: string;
   file: File;
@@ -25,6 +27,12 @@ export interface ConversionJob {
   optimizationAttempts: number | null;
   /** True when even quality=1 produced output exceeding the target size. */
   targetImpossible: boolean;
+  /** Current phase while status is 'processing'. */
+  processingPhase: ProcessingPhase | null;
+  /** Current encode pass number (target-size mode binary search). */
+  processingPass: number | null;
+  /** Unix timestamp (ms) when processing started, for elapsed timer. */
+  processingStartedAt: number | null;
 }
 
 interface ConverterState {
@@ -102,6 +110,9 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       errorMessage:         null,
       optimizationAttempts: null,
       targetImpossible:     false,
+      processingPhase:      null,
+      processingPass:       null,
+      processingStartedAt:  null,
     }));
 
     set((state) => ({ jobs: [...state.jobs, ...newJobs] }));
@@ -143,6 +154,9 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
               errorMessage:         null,
               optimizationAttempts: null,
               targetImpossible:     false,
+              processingPhase:      null,
+              processingPass:       null,
+              processingStartedAt:  null,
             }
           : j,
       ),

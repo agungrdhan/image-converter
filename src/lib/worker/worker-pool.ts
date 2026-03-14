@@ -15,9 +15,12 @@ import type {
   ConvertRequest,
   ConvertTargetSizeRequest,
   ConvertTargetSizeResult,
+  ConvertProgressMessage,
   WorkerOutMessage,
 } from "./convert-worker";
 import type { TargetSizeResult } from "@/lib/utils/target-size-encoder";
+
+export type ProgressCallback = (phase: ConvertProgressMessage["phase"], pass?: number) => void;
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -36,6 +39,7 @@ interface QueuedConvertJob {
   quality: number;
   resolve: (blob: Blob) => void;
   reject: (err: Error) => void;
+  onProgress?: ProgressCallback;
 }
 
 interface QueuedTargetSizeJob {
@@ -46,6 +50,7 @@ interface QueuedTargetSizeJob {
   targetSizeBytes: number;
   resolve: (result: TargetSizeResult) => void;
   reject: (err: Error) => void;
+  onProgress?: ProgressCallback;
 }
 
 type QueuedJob = QueuedConvertJob | QueuedTargetSizeJob;
@@ -70,12 +75,15 @@ export class WorkerPool {
 
   /**
    * Converts a file to the target format at a fixed quality level.
+   * The optional onProgress callback is called with the current phase as the
+   * worker reports it (decoding → encoding).
    */
   async convert(
     file: File,
     sourceFormat: string,
     targetFormat: string,
     quality: number,
+    onProgress?: ProgressCallback,
   ): Promise<Blob> {
     const fileBuffer = await file.arrayBuffer();
 
@@ -88,6 +96,7 @@ export class WorkerPool {
         quality,
         resolve,
         reject,
+        onProgress,
       };
       this.dispatch(job);
     });
@@ -98,12 +107,14 @@ export class WorkerPool {
    * highest quality that keeps the output under targetSizeBytes.
    * Returns the full TargetSizeResult including the quality chosen and
    * number of encode passes.
+   * The optional onProgress callback receives each phase and pass number.
    */
   async convertTargetSize(
     file: File,
     sourceFormat: string,
     targetFormat: string,
     targetSizeBytes: number,
+    onProgress?: ProgressCallback,
   ): Promise<TargetSizeResult> {
     const fileBuffer = await file.arrayBuffer();
 
@@ -116,6 +127,7 @@ export class WorkerPool {
         targetSizeBytes,
         resolve,
         reject,
+        onProgress,
       };
       this.dispatch(job);
     });
@@ -170,9 +182,16 @@ export class WorkerPool {
     };
 
     const onMessage = (event: MessageEvent<WorkerOutMessage>) => {
-      cleanup();
-
       const data = event.data;
+
+      // Progress messages are intermediate — relay to caller without cleanup.
+      if (data.type === "progress") {
+        job.onProgress?.(data.phase, data.pass);
+        return;
+      }
+
+      // All other message types are terminal — free the worker afterwards.
+      cleanup();
 
       if (data.type === "error") {
         job.reject(new Error(data.message));

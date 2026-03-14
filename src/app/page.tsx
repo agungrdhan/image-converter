@@ -24,7 +24,20 @@ export default function Home() {
     const queued = jobs.filter((j) => j.status === "queued");
 
     const tasks = queued.map(async (job) => {
-      updateJob(job.id, { status: "processing", progress: 0 });
+      updateJob(job.id, {
+        status:              "processing",
+        progress:            0,
+        processingStartedAt: Date.now(),
+        processingPhase:     null,
+        processingPass:      null,
+      });
+
+      const onProgress = (phase: "decoding" | "encoding" | "optimizing", pass?: number) => {
+        updateJob(job.id, {
+          processingPhase: phase,
+          processingPass:  pass ?? null,
+        });
+      };
 
       try {
         const sourceFormat = await detectImageFormat(job.file);
@@ -37,6 +50,7 @@ export default function Home() {
             sourceFormat,
             job.targetFormat,
             targetSizeBytes,
+            onProgress,
           );
 
           updateJob(job.id, {
@@ -47,6 +61,8 @@ export default function Home() {
             quality:              result.quality,
             optimizationAttempts: result.attempts,
             targetImpossible:     result.targetImpossible,
+            processingPhase:      null,
+            processingPass:       null,
           });
         } else {
           const blob = await workerPool.convert(
@@ -54,19 +70,24 @@ export default function Home() {
             sourceFormat,
             job.targetFormat,
             job.quality,
+            onProgress,
           );
 
           updateJob(job.id, {
-            status:     "done",
-            progress:   100,
-            outputBlob: blob,
-            outputSize: blob.size,
+            status:          "done",
+            progress:        100,
+            outputBlob:      blob,
+            outputSize:      blob.size,
+            processingPhase: null,
+            processingPass:  null,
           });
         }
       } catch (err) {
         updateJob(job.id, {
-          status:       "error",
-          errorMessage: err instanceof Error ? err.message : "Unknown conversion error",
+          status:          "error",
+          errorMessage:    err instanceof Error ? err.message : "Unknown conversion error",
+          processingPhase: null,
+          processingPass:  null,
         });
       }
     });
