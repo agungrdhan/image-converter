@@ -2,7 +2,7 @@
 
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { ArrowRight, CheckCircle2, Loader2, XCircle, Circle, X } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
@@ -57,12 +57,12 @@ function StatusIndicator({ status }: { status: ConversionJob["status"] }) {
 // Job card
 // ---------------------------------------------------------------------------
 
-const cardVariants = {
+const cardVariants: Variants = {
   hidden: { opacity: 0, y: 16 },
   visible: (i: number) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.06, duration: 0.25, ease: "easeOut" },
+    transition: { delay: i * 0.06, duration: 0.25, ease: "easeOut" as const },
   }),
   exit: { opacity: 0, y: -10, transition: { duration: 0.18 } },
 };
