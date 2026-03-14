@@ -15,11 +15,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const buttonVariantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#6C5CE7] text-white hover:bg-[#7d70ea] active:bg-[#5a4bd1] border border-transparent",
+    "bg-accent text-white hover:bg-accent-hover active:bg-accent border border-transparent",
   secondary:
-    "bg-[#1A1A2E] text-[#F8F9FD] hover:bg-[#2D2D44] active:bg-[#232336] border border-[#2D2D44] hover:border-[#6C5CE7]/40",
+    "bg-surface text-primary hover:bg-surface-elevated active:bg-surface border border-surface-elevated hover:border-accent/40",
   ghost:
-    "bg-transparent text-[#A0A0B0] hover:text-[#F8F9FD] hover:bg-[#1A1A2E] active:bg-[#2D2D44] border border-transparent",
+    "bg-transparent text-secondary hover:text-primary hover:bg-surface active:bg-surface-elevated border border-transparent",
 };
 
 const buttonSizeStyles: Record<ButtonSize, string> = {
@@ -41,7 +41,7 @@ export function Button({
       {...props}
       disabled={disabled}
       className={[
-        "inline-flex items-center justify-center font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C5CE7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0A0F] select-none",
+        "inline-flex items-center justify-center font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas select-none",
         buttonVariantStyles[variant],
         buttonSizeStyles[size],
         disabled ? "pointer-events-none opacity-40" : "cursor-pointer",
@@ -64,32 +64,30 @@ interface BadgeProps {
   className?: string;
 }
 
-const formatColors: Record<string, { bg: string; text: string }> = {
-  jpeg: { bg: "bg-orange-500/15", text: "text-orange-400" },
-  jpg: { bg: "bg-orange-500/15", text: "text-orange-400" },
-  png: { bg: "bg-blue-500/15", text: "text-blue-400" },
-  webp: { bg: "bg-emerald-500/15", text: "text-emerald-400" },
-  avif: { bg: "bg-violet-500/15", text: "text-violet-400" },
-  jxl: { bg: "bg-pink-500/15", text: "text-pink-400" },
-  qoi: { bg: "bg-yellow-500/15", text: "text-yellow-400" },
-  gif: { bg: "bg-sky-500/15", text: "text-sky-400" },
-  bmp: { bg: "bg-red-500/15", text: "text-red-400" },
-  tiff: { bg: "bg-teal-500/15", text: "text-teal-400" },
-  heic: { bg: "bg-indigo-500/15", text: "text-indigo-400" },
+const formatColors: Record<string, string> = {
+  jpeg: "bg-orange-500/15 text-orange-400",
+  jpg:  "bg-orange-500/15 text-orange-400",
+  png:  "bg-blue-500/15 text-blue-400",
+  webp: "bg-emerald-500/15 text-emerald-400",
+  avif: "bg-violet-500/15 text-violet-400",
+  jxl:  "bg-pink-500/15 text-pink-400",
+  qoi:  "bg-yellow-500/15 text-yellow-400",
+  gif:  "bg-sky-500/15 text-sky-400",
+  bmp:  "bg-red-500/15 text-red-400",
+  tiff: "bg-teal-500/15 text-teal-400",
+  heic: "bg-indigo-500/15 text-indigo-400",
 };
 
-const fallbackColors = { bg: "bg-zinc-500/15", text: "text-zinc-400" };
+const fallbackColors = "bg-zinc-500/15 text-zinc-400";
 
 export function Badge({ label, className = "" }: BadgeProps) {
-  const key = label.toLowerCase();
-  const { bg, text } = formatColors[key] ?? fallbackColors;
+  const colorClasses = formatColors[label.toLowerCase()] ?? fallbackColors;
 
   return (
     <span
       className={[
         "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-        bg,
-        text,
+        colorClasses,
         className,
       ]
         .join(" ")
@@ -122,10 +120,10 @@ export function FormatChip({
       type="button"
       onClick={onClick}
       className={[
-        "inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C5CE7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0A0F]",
+        "inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
         selected
-          ? "border-[#6C5CE7] bg-[#6C5CE7]/20 text-[#a99df5]"
-          : "border-[#2D2D44] bg-[#1A1A2E] text-[#A0A0B0] hover:border-[#6C5CE7]/50 hover:text-[#F8F9FD]",
+          ? "border-accent bg-accent/20 text-accent-muted"
+          : "border-surface-elevated bg-surface text-secondary hover:border-accent/50 hover:text-primary",
         className,
       ]
         .join(" ")

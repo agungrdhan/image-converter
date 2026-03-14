@@ -34,10 +34,7 @@ export default function FormatSelector() {
 
   return (
     <div className="flex flex-col gap-3">
-      <span
-        className="text-xs font-semibold uppercase tracking-widest"
-        style={{ color: "#A0A0B0" }}
-      >
+      <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
         Output Format
       </span>
 
@@ -59,10 +56,7 @@ export default function FormatSelector() {
       <div className="hidden flex-col gap-3 sm:flex">
         {FORMAT_GROUPS.map((group) => (
           <div key={group.label} className="flex items-center gap-3">
-            <span
-              className="w-14 shrink-0 text-[10px] font-medium uppercase tracking-wider"
-              style={{ color: "#A0A0B0" }}
-            >
+            <span className="w-14 shrink-0 text-[10px] font-medium uppercase tracking-wider text-secondary">
               {group.label}
             </span>
             <div className="flex flex-wrap gap-2">

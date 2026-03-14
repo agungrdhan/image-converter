@@ -43,14 +43,12 @@ function StatusIndicator({ status }: { status: ConversionJob["status"] }) {
     return <Circle className="size-4 text-zinc-500" />;
 
   if (status === "processing")
-    return (
-      <Loader2 className="size-4 animate-spin" style={{ color: "#6C5CE7" }} />
-    );
+    return <Loader2 className="size-4 animate-spin text-accent" />;
 
   if (status === "done")
-    return <CheckCircle2 className="size-4" style={{ color: "#00B894" }} />;
+    return <CheckCircle2 className="size-4 text-success" />;
 
-  return <XCircle className="size-4" style={{ color: "#E17055" }} />;
+  return <XCircle className="size-4 text-error" />;
 }
 
 // ---------------------------------------------------------------------------
@@ -82,11 +80,7 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="flex items-center gap-3 rounded-xl px-4 py-3"
-      style={{
-        backgroundColor: "#1A1A2E",
-        border: "1px solid #2D2D44",
-      }}
+      className="flex items-center gap-3 rounded-xl border border-surface-elevated bg-surface px-4 py-3"
     >
       {/* Status */}
       <StatusIndicator status={job.status} />
@@ -94,8 +88,7 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
       {/* File info */}
       <div className="min-w-0 flex-1">
         <p
-          className="truncate text-sm font-medium"
-          style={{ color: "#F8F9FD" }}
+          className="truncate text-sm font-medium text-primary"
           title={job.fileName}
         >
           {truncate(job.fileName)}
@@ -103,35 +96,26 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
 
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
           <Badge label={job.sourceFormat} />
-          <ArrowRight className="size-3 shrink-0" style={{ color: "#A0A0B0" }} />
+          <ArrowRight className="size-3 shrink-0 text-secondary" />
           <Badge label={job.targetFormat} />
-          <span style={{ color: "#A0A0B0" }}>{formatBytes(job.fileSize)}</span>
+          <span className="text-secondary">{formatBytes(job.fileSize)}</span>
 
           {job.status === "done" && job.outputSize != null && (
             <>
-              <span style={{ color: "#A0A0B0" }}>→</span>
-              <span style={{ color: "#A0A0B0" }}>{formatBytes(job.outputSize)}</span>
-              <span
-                className="font-semibold"
-                style={{
-                  color: Number(ratio?.replace(/[+-]|%/g, "")) >= 0 && ratio?.startsWith("-")
-                    ? "#00B894"
-                    : "#E17055",
-                }}
-              >
+              <span className="text-secondary">→</span>
+              <span className="text-secondary">{formatBytes(job.outputSize)}</span>
+              <span className={`font-semibold ${ratio?.startsWith("-") ? "text-success" : "text-error"}`}>
                 {ratio}
               </span>
             </>
           )}
 
           {job.status === "error" && job.errorMessage && (
-            <span style={{ color: "#E17055" }} className="truncate">
-              {job.errorMessage}
-            </span>
+            <span className="truncate text-error">{job.errorMessage}</span>
           )}
 
           {job.status === "processing" && (
-            <span style={{ color: "#A0A0B0" }}>{job.progress}%</span>
+            <span className="text-secondary">{job.progress}%</span>
           )}
         </div>
       </div>
@@ -140,10 +124,10 @@ function JobCard({ job, index }: { job: ConversionJob; index: number }) {
       <button
         type="button"
         onClick={() => removeJob(job.id)}
-        className="shrink-0 rounded p-1 transition-colors hover:bg-white/5"
+        className="shrink-0 rounded p-1 text-secondary transition-colors hover:bg-white/5"
         aria-label="Remove"
       >
-        <X className="size-3.5" style={{ color: "#A0A0B0" }} />
+        <X className="size-3.5" />
       </button>
     </motion.div>
   );
@@ -183,7 +167,7 @@ export default function BatchQueue() {
     <div className="flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: "#A0A0B0" }}>
+        <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
           Queue ({jobs.length})
         </span>
         <div className="flex gap-2">

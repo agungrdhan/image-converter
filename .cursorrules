@@ -1,0 +1,9 @@
+- Project name and description (Universal Image Converter — browser-based, WASM-powered)
+- Tech stack: Next.js 15, React 19, TypeScript, Tailwind CSS 4, Framer Motion, Zustand
+- Architecture: 100% client-side processing, no server/API routes for conversion
+- WASM codecs from @jsquash/* packages with lazy-loading singleton pattern
+- All conversion runs inside Web Workers — never block the main thread
+- UI: Dark-first theme, accessible (WCAG 2.1 AA), responsive, mobile-friendly
+- Styling: Tailwind utility classes only, no inline styles, no CSS modules
+- State: Zustand for global state, React hooks for local component state
+- File naming: kebab-case for files, PascalCase for components, camelCase for functions

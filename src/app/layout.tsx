@@ -28,8 +28,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}
-        style={{ backgroundColor: "#0A0A0F", color: "#F8F9FD" }}
+        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-canvas text-primary`}
       >
         <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
           {children}

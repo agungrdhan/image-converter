@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Button } from "@/components/ui";
 import { useConverterStore } from "@/stores/converter-store";
 
@@ -22,22 +21,12 @@ export default function QualityControl() {
 
   return (
     <div className="flex flex-col gap-3">
-      <span
-        className="text-xs font-semibold uppercase tracking-widest"
-        style={{ color: "#A0A0B0" }}
-      >
+      <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
         Output Quality
       </span>
 
       {isLossless ? (
-        <div
-          className="flex h-9 items-center rounded-lg px-3 text-sm font-medium"
-          style={{
-            backgroundColor: "#1A1A2E",
-            border: "1px solid #2D2D44",
-            color: "#A0A0B0",
-          }}
-        >
+        <div className="flex h-9 items-center rounded-lg border border-surface-elevated bg-surface px-3 text-sm font-medium text-secondary">
           Lossless — not applicable for {targetFormat.toUpperCase()}
         </div>
       ) : (
@@ -56,20 +45,11 @@ export default function QualityControl() {
                   setQuality(val);
                   e.currentTarget.style.setProperty("--pct", String(val));
                 }}
-                className="quality-slider w-full cursor-pointer appearance-none rounded-full"
-                style={
-                  {
-                    accentColor: "#6C5CE7",
-                    height: "6px",
-                    "--pct": String(quality),
-                  } as React.CSSProperties
-                }
+                className="quality-slider h-1.5 w-full cursor-pointer appearance-none rounded-full accent-accent"
+                style={{ "--pct": String(quality) } as React.CSSProperties}
               />
             </div>
-            <span
-              className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums"
-              style={{ color: "#F8F9FD" }}
-            >
+            <span className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums text-primary">
               {quality}
             </span>
           </div>

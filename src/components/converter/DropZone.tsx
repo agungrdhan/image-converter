@@ -44,22 +44,22 @@ export default function DropZone({
     });
 
   const borderColor = isDragReject
-    ? "border-red-400"
+    ? "border-error"
     : isDragActive
-      ? "border-blue-500"
-      : "border-zinc-300 dark:border-zinc-700";
+      ? "border-accent"
+      : "border-surface-elevated";
 
   const bgColor = isDragReject
-    ? "bg-red-50 dark:bg-red-950/20"
+    ? "bg-error/10"
     : isDragActive
-      ? "bg-blue-50 dark:bg-blue-950/20"
-      : "bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800/60";
+      ? "bg-accent/10"
+      : "bg-surface hover:bg-surface-elevated";
 
   const iconColor = isDragReject
-    ? "text-red-400"
+    ? "text-error"
     : isDragActive
-      ? "text-blue-500"
-      : "text-zinc-400 dark:text-zinc-500";
+      ? "text-accent"
+      : "text-secondary";
 
   return (
     <div
@@ -82,22 +82,22 @@ export default function DropZone({
 
       <div className="space-y-1">
         {isDragReject ? (
-          <p className="text-sm font-medium text-red-500">
+          <p className="text-sm font-medium text-error">
             Some files are not supported
           </p>
         ) : isDragActive ? (
-          <p className="text-sm font-medium text-blue-500">
+          <p className="text-sm font-medium text-accent">
             Drop your images here
           </p>
         ) : (
           <>
-            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <p className="text-sm font-medium text-primary">
               Drag &amp; drop images, or{" "}
-              <span className="text-blue-600 underline underline-offset-2 dark:text-blue-400">
+              <span className="text-accent underline underline-offset-2">
                 browse
               </span>
             </p>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500">
+            <p className="text-xs text-secondary">
               JPEG, PNG, WebP, AVIF, JXL, QOI &mdash; up to {maxFiles} files
             </p>
           </>

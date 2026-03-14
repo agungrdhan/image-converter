@@ -17,13 +17,10 @@ export default function Home() {
     <div className="flex flex-col items-center gap-10 py-16">
       {/* Header */}
       <header className="flex flex-col items-center gap-3 text-center">
-        <h1
-          className="text-4xl font-bold tracking-tight"
-          style={{ color: "#F8F9FD" }}
-        >
+        <h1 className="text-4xl font-bold tracking-tight text-primary">
           PerfectlyFix
         </h1>
-        <p className="text-base" style={{ color: "#A0A0B0" }}>
+        <p className="text-base text-secondary">
           Convert images instantly. 100% private&nbsp;&mdash; nothing leaves
           your browser.
         </p>
@@ -36,23 +33,11 @@ export default function Home() {
 
       {/* Controls — only visible once files are queued */}
       {hasJobs && (
-        <section
-          className="flex w-full flex-col gap-6 rounded-2xl p-6"
-          style={{
-            backgroundColor: "#1A1A2E",
-            border: "1px solid #2D2D44",
-          }}
-        >
+        <section className="flex w-full flex-col gap-6 rounded-2xl border border-surface-elevated bg-surface p-6">
           <FormatSelector />
-          <div
-            className="h-px w-full"
-            style={{ backgroundColor: "#2D2D44" }}
-          />
+          <div className="h-px w-full bg-surface-elevated" />
           <QualityControl />
-          <div
-            className="h-px w-full"
-            style={{ backgroundColor: "#2D2D44" }}
-          />
+          <div className="h-px w-full bg-surface-elevated" />
           <Button
             variant="primary"
             size="lg"
