@@ -1,4 +1,11 @@
-import { type ButtonHTMLAttributes, type ReactNode } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
+import { Info } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Button
@@ -106,6 +113,8 @@ interface FormatChipProps {
   format: string;
   selected: boolean;
   onClick: () => void;
+  /** Optional tooltip shown on hover/click of the info icon. */
+  tooltip?: string;
   className?: string;
 }
 
@@ -113,9 +122,25 @@ export function FormatChip({
   format,
   selected,
   onClick,
+  tooltip,
   className = "",
 }: FormatChipProps) {
-  return (
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pinned) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setPinned(false);
+      }
+    };
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, [pinned]);
+
+  const chip = (
     <button
       type="button"
       onClick={onClick}
@@ -131,5 +156,40 @@ export function FormatChip({
     >
       {format.toUpperCase()}
     </button>
+  );
+
+  if (!tooltip) return chip;
+
+  const showTooltip = hovered || pinned;
+
+  return (
+    <div ref={wrapperRef} className="relative inline-flex items-center gap-1">
+      {chip}
+      <div
+        className="relative flex"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPinned((p) => !p);
+          }}
+          className="rounded-full p-0.5 text-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+          aria-label={`Info about ${format}`}
+        >
+          <Info className="size-3.5" strokeWidth={2} />
+        </button>
+        {showTooltip && (
+          <span
+            role="tooltip"
+            className="absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 rounded-lg border border-surface-elevated bg-canvas px-2.5 py-2 text-left text-[11px] leading-snug text-secondary shadow-xl"
+          >
+            {tooltip}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }

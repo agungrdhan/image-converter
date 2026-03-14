@@ -156,6 +156,20 @@ export default function Home() {
       {/* Drop zone */}
       <section className="w-full">
         <DropZone onFilesAccepted={addJobs} />
+        <details className="group mt-3">
+          <summary className="cursor-pointer list-none text-xs text-secondary hover:text-primary">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="text-secondary/60 group-open:rotate-90 transition-transform duration-150">
+                ▶
+              </span>
+              How it works
+            </span>
+          </summary>
+          <p className="mt-2 pl-5 text-[11px] leading-relaxed text-secondary/80">
+            1. Drop your images → 2. Choose format &amp; quality → 3. Download
+            converted files.
+          </p>
+        </details>
       </section>
 
       {/* Global default settings — compact, no card */}

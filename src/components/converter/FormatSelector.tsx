@@ -28,6 +28,16 @@ const FORMAT_GROUPS: FormatGroup[] = [
   },
 ];
 
+const FORMAT_TOOLTIPS: Record<string, string> = {
+  jpeg: "Best for photos. Smallest file size, slight quality loss.",
+  png: "Best for screenshots and graphics. Lossless, larger files.",
+  webp: "Best all-around. Great quality at small sizes. Supported everywhere.",
+  avif: "Next-gen format. Best compression but slower to encode.",
+  jxl: "Next-gen format. Excellent quality. Limited browser support.",
+  qoi: "Lossless, very fast. Niche format for technical use.",
+  gif: "Best for animated images. Limited color palette.",
+};
+
 interface FormatSelectorProps {
   /** Hides the section heading and renders all chips in a single flat row. */
   compact?: boolean;
@@ -48,6 +58,7 @@ export default function FormatSelector({ compact = false }: FormatSelectorProps)
             format={fmt.display}
             selected={targetFormat === fmt.id}
             onClick={() => setTargetFormat(fmt.id)}
+            tooltip={FORMAT_TOOLTIPS[fmt.id]}
           />
         ))}
       </div>
@@ -73,6 +84,7 @@ export default function FormatSelector({ compact = false }: FormatSelectorProps)
             format={fmt.display}
             selected={targetFormat === fmt.id}
             onClick={() => setTargetFormat(fmt.id)}
+            tooltip={FORMAT_TOOLTIPS[fmt.id]}
           />
         ))}
       </div>
@@ -91,6 +103,7 @@ export default function FormatSelector({ compact = false }: FormatSelectorProps)
                   format={fmt.display}
                   selected={targetFormat === fmt.id}
                   onClick={() => setTargetFormat(fmt.id)}
+                  tooltip={FORMAT_TOOLTIPS[fmt.id]}
                 />
               ))}
             </div>
