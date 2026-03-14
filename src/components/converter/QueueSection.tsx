@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Square, Trash2 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { useConverterStore, type CompressionMode, type ConversionJob, type ProcessingPhase } from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
+import { workerPool } from "@/lib/worker/worker-pool";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -258,7 +259,7 @@ function CompressionControl({
       ? targetSizeLabel(job.targetSizeKB)
       : job.compressionMode === "targetSize"
       ? "≤ ?"
-      : `Q${job.quality}`;
+      : `${job.quality}%`;
 
   function applyCustom() {
     const num = parseFloat(customKB);
@@ -305,36 +306,36 @@ function CompressionControl({
             {/* Quality panel */}
             {job.compressionMode === "quality" && (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <input
                     type="range"
                     min={1}
                     max={100}
                     step={1}
                     value={job.quality}
-                    onChange={(e) => onUpdate({ quality: Number(e.target.value) })}
-                    className="h-1 flex-1 cursor-pointer accent-accent"
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      onUpdate({ quality: val });
+                      e.currentTarget.style.setProperty("--pct", String(val));
+                    }}
+                    className="quality-slider h-1.5 flex-1 cursor-pointer appearance-none rounded-full accent-accent"
+                    style={{ "--pct": String(job.quality) } as React.CSSProperties}
                     aria-label="Quality"
                   />
-                  <span className="w-7 shrink-0 text-right text-[11px] font-semibold tabular-nums text-primary">
+                  <span className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums text-primary">
                     {job.quality}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-2">
                   {[75, 85, 95, 100].map((q) => (
-                    <button
+                    <Button
                       key={q}
-                      type="button"
+                      variant={job.quality === q ? "primary" : "secondary"}
+                      size="sm"
                       onClick={() => onUpdate({ quality: q })}
-                      className={[
-                        "cursor-pointer rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
-                        job.quality === q
-                          ? "bg-accent text-white"
-                          : "bg-surface-elevated text-secondary hover:text-primary",
-                      ].join(" ")}
                     >
                       {q === 100 ? "Max" : q}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -343,21 +344,16 @@ function CompressionControl({
             {/* Target size panel */}
             {job.compressionMode === "targetSize" && (
               <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-2">
                   {SIZE_PRESETS.map((p) => (
-                    <button
+                    <Button
                       key={p.kb}
-                      type="button"
+                      variant={job.targetSizeKB === p.kb ? "primary" : "secondary"}
+                      size="sm"
                       onClick={() => onUpdate({ targetSizeKB: p.kb })}
-                      className={[
-                        "cursor-pointer rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
-                        job.targetSizeKB === p.kb
-                          ? "bg-accent text-white"
-                          : "bg-surface-elevated text-secondary hover:text-primary",
-                      ].join(" ")}
                     >
                       {p.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
@@ -484,8 +480,18 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
         </div>
       </div>
 
-      {/* Hide remove button while processing to avoid orphaned workers */}
-      {!isProcessing && (
+      {isProcessing ? (
+        /* Cancel — terminates the worker and resets job to queued */
+        <button
+          type="button"
+          onClick={() => workerPool.cancel(job.id)}
+          className="shrink-0 cursor-pointer rounded p-1.5 text-secondary transition-colors hover:bg-amber-500/10 hover:text-amber-400"
+          aria-label={`Cancel processing ${job.fileName}`}
+          title="Cancel"
+        >
+          <Square className="size-3.5" />
+        </button>
+      ) : (
         <button
           type="button"
           onClick={() => removeJob(job.id)}

@@ -33,6 +33,8 @@ interface WorkerEntry {
 
 interface QueuedConvertJob {
   kind: "convert";
+  /** Store job ID — used for cancellation. */
+  jobId?: string;
   fileBuffer: ArrayBuffer;
   sourceFormat: string;
   targetFormat: string;
@@ -44,6 +46,8 @@ interface QueuedConvertJob {
 
 interface QueuedTargetSizeJob {
   kind: "targetSize";
+  /** Store job ID — used for cancellation. */
+  jobId?: string;
   fileBuffer: ArrayBuffer;
   sourceFormat: string;
   targetFormat: string;
@@ -63,6 +67,8 @@ export class WorkerPool {
   readonly maxWorkers: number;
   private readonly workers: WorkerEntry[] = [];
   private readonly queue: QueuedJob[]     = [];
+  /** Maps store job ID → the running worker entry + its reject fn, for cancellation. */
+  private readonly runningJobs = new Map<string, { entry: WorkerEntry; reject: (e: Error) => void }>();
 
   constructor() {
     this.maxWorkers = Math.min(
@@ -84,12 +90,14 @@ export class WorkerPool {
     targetFormat: string,
     quality: number,
     onProgress?: ProgressCallback,
+    jobId?: string,
   ): Promise<Blob> {
     const fileBuffer = await file.arrayBuffer();
 
     return new Promise<Blob>((resolve, reject) => {
       const job: QueuedConvertJob = {
         kind: "convert",
+        jobId,
         fileBuffer,
         sourceFormat,
         targetFormat,
@@ -115,12 +123,14 @@ export class WorkerPool {
     targetFormat: string,
     targetSizeBytes: number,
     onProgress?: ProgressCallback,
+    jobId?: string,
   ): Promise<TargetSizeResult> {
     const fileBuffer = await file.arrayBuffer();
 
     return new Promise<TargetSizeResult>((resolve, reject) => {
       const job: QueuedTargetSizeJob = {
         kind: "targetSize",
+        jobId,
         fileBuffer,
         sourceFormat,
         targetFormat,
@@ -131,6 +141,39 @@ export class WorkerPool {
       };
       this.dispatch(job);
     });
+  }
+
+  /**
+   * Cancels an in-progress or queued job by its store job ID.
+   * Running workers are terminated immediately; the job's promise rejects
+   * with an Error whose message is "cancelled".
+   */
+  cancel(jobId: string): void {
+    // Not yet dispatched — remove from the internal queue.
+    const queueIdx = this.queue.findIndex((j) => j.jobId === jobId);
+    if (queueIdx >= 0) {
+      const [job] = this.queue.splice(queueIdx, 1);
+      job.reject(new Error("cancelled"));
+      return;
+    }
+
+    // Currently running — terminate its dedicated worker.
+    const running = this.runningJobs.get(jobId);
+    if (!running) return;
+
+    const { entry, reject } = running;
+    this.runningJobs.delete(jobId);
+
+    entry.worker.terminate();
+    const idx = this.workers.indexOf(entry);
+    if (idx >= 0) this.workers.splice(idx, 1);
+
+    reject(new Error("cancelled"));
+
+    // Give any waiting queue item a fresh worker.
+    if (this.queue.length > 0) {
+      this.runJob(this.spawnWorker(), this.queue.shift()!);
+    }
   }
 
   /**
@@ -174,7 +217,12 @@ export class WorkerPool {
   private runJob(entry: WorkerEntry, job: QueuedJob): void {
     entry.busy = true;
 
+    if (job.jobId) {
+      this.runningJobs.set(job.jobId, { entry, reject: job.reject });
+    }
+
     const cleanup = () => {
+      if (job.jobId) this.runningJobs.delete(job.jobId);
       entry.worker.removeEventListener("message", onMessage);
       entry.worker.removeEventListener("error", onError);
       entry.busy = false;

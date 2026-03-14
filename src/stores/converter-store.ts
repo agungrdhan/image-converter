@@ -37,6 +37,8 @@ export interface ConversionJob {
 
 interface ConverterState {
   jobs: ConversionJob[];
+  /** Jobs staged for deletion during the undo window after "Clear All". */
+  pendingClear: ConversionJob[];
   defaultTargetFormat: string;
   defaultQuality: number;
   defaultCompressionMode: CompressionMode;
@@ -59,7 +61,12 @@ interface ConverterActions {
   setQuality: (quality: number) => void;
   setCompressionMode: (mode: CompressionMode) => void;
   setTargetSizeKB: (kb: number | null) => void;
+  /** Moves completed/errored jobs to pendingClear (shows undo toast). */
   clearCompleted: () => void;
+  /** Restores jobs from pendingClear back into the main list. */
+  undoClear: () => void;
+  /** Permanently discards pendingClear (called when the undo window expires). */
+  commitClear: () => void;
   reconvertJob: (id: string) => void;
   moveToQueue: (id: string) => void;
 }
@@ -79,7 +86,8 @@ function deriveSourceFormat(file: File): string {
 }
 
 export const useConverterStore = create<ConverterStore>((set, get) => ({
-  jobs: [],
+  jobs:                   [],
+  pendingClear:           [],
   defaultTargetFormat:    DEFAULT_FORMAT,
   defaultQuality:         DEFAULT_QUALITY,
   defaultCompressionMode: DEFAULT_COMPRESSION_MODE,
@@ -137,9 +145,23 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
   setTargetSizeKB:    (kb) => set({ defaultTargetSizeKB: kb }),
 
   clearCompleted: () =>
+    set((state) => {
+      const toStage = state.jobs.filter(
+        (j) => j.status === "done" || j.status === "error",
+      );
+      return {
+        jobs:         state.jobs.filter((j) => j.status !== "done" && j.status !== "error"),
+        pendingClear: toStage,
+      };
+    }),
+
+  undoClear: () =>
     set((state) => ({
-      jobs: state.jobs.filter((j) => j.status !== "done" && j.status !== "error"),
+      jobs:         [...state.jobs, ...state.pendingClear],
+      pendingClear: [],
     })),
+
+  commitClear: () => set({ pendingClear: [] }),
 
   reconvertJob: (id) =>
     set((state) => ({

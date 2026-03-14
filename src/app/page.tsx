@@ -5,6 +5,7 @@ import FormatSelector from "@/components/converter/FormatSelector";
 import QualityControl from "@/components/converter/QualityControl";
 import QueueSection from "@/components/converter/QueueSection";
 import ConvertedSection from "@/components/converter/ConvertedSection";
+import ClearUndoToast from "@/components/converter/ClearUndoToast";
 import { useConverterStore } from "@/stores/converter-store";
 import { workerPool } from "@/lib/worker/worker-pool";
 import { detectImageFormat } from "@/lib/utils/format-detect";
@@ -51,6 +52,7 @@ export default function Home() {
             job.targetFormat,
             targetSizeBytes,
             onProgress,
+            job.id,
           );
 
           updateJob(job.id, {
@@ -71,6 +73,7 @@ export default function Home() {
             job.targetFormat,
             job.quality,
             onProgress,
+            job.id,
           );
 
           updateJob(job.id, {
@@ -83,12 +86,23 @@ export default function Home() {
           });
         }
       } catch (err) {
-        updateJob(job.id, {
-          status:          "error",
-          errorMessage:    err instanceof Error ? err.message : "Unknown conversion error",
-          processingPhase: null,
-          processingPass:  null,
-        });
+        if (err instanceof Error && err.message === "cancelled") {
+          // User cancelled — reset back to queued so the card stays editable.
+          updateJob(job.id, {
+            status:              "queued",
+            progress:            0,
+            processingPhase:     null,
+            processingPass:      null,
+            processingStartedAt: null,
+          });
+        } else {
+          updateJob(job.id, {
+            status:          "error",
+            errorMessage:    err instanceof Error ? err.message : "Unknown conversion error",
+            processingPhase: null,
+            processingPass:  null,
+          });
+        }
       }
     });
 
@@ -142,6 +156,9 @@ export default function Home() {
         />
         <ConvertedSection />
       </section>
+
+      {/* Fixed bottom toast for undoable Clear All */}
+      <ClearUndoToast />
     </div>
   );
 }

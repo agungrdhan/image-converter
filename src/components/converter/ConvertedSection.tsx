@@ -27,6 +27,13 @@ function compressionColor(original: number, output: number): string {
   return output <= original ? "text-success" : "text-error";
 }
 
+function qualityTier(q: number): string {
+  if (q >= 90) return "Excellent";
+  if (q >= 75) return "High";
+  if (q >= 50) return "Good";
+  return "Compressed";
+}
+
 // ---------------------------------------------------------------------------
 // Animation variants
 // ---------------------------------------------------------------------------
@@ -107,6 +114,7 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
               <span>
                 Auto quality:{" "}
                 <span className="font-semibold text-accent">{job.quality}</span>
+                <span className="ml-1 text-secondary/50">· {qualityTier(job.quality)}</span>
               </span>
               {!job.targetImpossible && (
                 <span className="text-secondary/40">
@@ -216,22 +224,13 @@ export default function ConvertedSection() {
         </span>
 
         {!isEmpty && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={clearCompleted}
-              className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
-            >
-              Clear All
-            </button>
-
-            {doneJobs.length >= 2 && (
-              <Button variant="secondary" size="sm" onClick={handleDownloadAll}>
-                <Download className="size-3" />
-                Download All ({doneJobs.length})
-              </Button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={clearCompleted}
+            className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
+          >
+            Clear All
+          </button>
         )}
       </div>
 
@@ -245,13 +244,29 @@ export default function ConvertedSection() {
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          <AnimatePresence initial={false}>
-            {completedJobs.map((job, i) => (
-              <ConvertedCard key={job.id} job={job} index={i} />
-            ))}
-          </AnimatePresence>
-        </div>
+        <>
+          <div className="flex flex-col gap-2">
+            <AnimatePresence initial={false}>
+              {completedJobs.map((job, i) => (
+                <ConvertedCard key={job.id} job={job} index={i} />
+              ))}
+            </AnimatePresence>
+          </div>
+
+          {doneJobs.length >= 1 && (
+            <Button
+              variant="primary"
+              size="lg"
+              className="mt-1 w-full"
+              onClick={handleDownloadAll}
+            >
+              <Download className="size-4" />
+              {doneJobs.length === 1
+                ? "Download"
+                : `Download All (${doneJobs.length})`}
+            </Button>
+          )}
+        </>
       )}
     </div>
   );
