@@ -177,13 +177,16 @@ export default function DropZone({
   }, [isDragActive]);
 
   // ── Visual state ─────────────────────────────────────────────────────────
-  const baseBorderColor = isFull
-    ? "border-surface-elevated"
+  //
+  // The outer wrapper uses p-px so its own background colour bleeds through
+  // as a 1 px border ring. Changing outerBg is how we recolour the border.
+  const outerBg = isFull
+    ? "bg-surface-elevated"
     : isDragReject
-    ? "border-error"
+    ? "bg-error/80"
     : isDragActive
-    ? "border-accent/60"
-    : "border-surface-elevated";
+    ? "bg-accent"
+    : "bg-white/[0.12] motion-reduce:hover:bg-accent/40";
 
   const bgColor = isFull
     ? "bg-surface"
@@ -225,40 +228,41 @@ export default function DropZone({
   return (
     <>
       {/*
-        Outer wrapper — positioning context for the glow layers.
-        CSS custom properties for the gradient origin live here so all
-        descendant gradients inherit them via var().
+        Outer wrapper — p-px means the wrapper's own background-color bleeds
+        through as a 1 px "border" ring around the inner content div.
+        outerBg drives that border colour (neutral / error / accent).
+        CSS custom properties live here so every descendant gradient inherits
+        them via var() without any extra DOM wiring.
       */}
       <div
         ref={containerRef}
         className={[
-          "group relative w-full rounded-2xl",
+          "group relative w-full rounded-2xl p-px transition-colors duration-150",
+          outerBg,
           isFull ? "cursor-not-allowed opacity-40" : "cursor-pointer",
         ].join(" ")}
         style={
           {
-            "--glow-x":         "50%",
-            "--glow-y":         "50%",
-            "--glow-radius":    "300px",
-            "--surface-alpha":  "0.06",
+            "--glow-x":        "50%",
+            "--glow-y":        "50%",
+            "--glow-radius":   "300px",
+            "--surface-alpha": "0.06",
           } as React.CSSProperties
         }
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-        {/* ── Layer 1: static base border (always visible) ──────────────── */}
-        <div
-          aria-hidden
-          className={["pointer-events-none absolute inset-0 rounded-2xl border", baseBorderColor].join(" ")}
-        />
-
         {/*
-          ── Layer 2: cursor-tracking glow border ───────────────────────────
-          Hidden by CSS when prefers-reduced-motion is active.
-          Background: radial gradient centred on the cursor — only the ring
-          of pixels that aren't covered by the inner content div are visible,
-          creating the glowing-border effect.
+          ── Cursor-tracking glow border ────────────────────────────────────
+          absolute inset-0 inside a p-px parent covers the full outer area
+          (CSS positions absolute children relative to the padding box), so
+          this gradient overlays the wrapper's background-colour border ring.
+          Near the cursor → #6C5CE7 violet; away from cursor → transparent
+          (outer wrapper bg shows through instead).
+          Hidden entirely by CSS when prefers-reduced-motion is active —
+          the wrapper's motion-reduce:hover:bg-accent/40 class provides a
+          static WCAG-compliant hover signal instead.
         */}
         <div
           ref={glowBorderRef}
@@ -271,26 +275,15 @@ export default function DropZone({
         />
 
         {/*
-          ── Layer 3: reduced-motion static hover border ────────────────────
-          Only rendered (via CSS) when the user prefers reduced motion.
-          No gradient, no animation — just a gentle accent-coloured ring on
-          hover, satisfying the WCAG prefers-reduced-motion requirement.
-        */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-2xl border border-accent/40 opacity-0 transition-opacity duration-150 motion-reduce:group-hover:opacity-100 motion-safe:hidden"
-        />
-
-        {/*
           ── Dropzone root (inner content div) ──────────────────────────────
-          Sits 1 px inside the wrapper on every side (m-px), revealing the
-          wrapper's layered background as a 1 px "border".
-          border-radius is 1 px less than the wrapper so the corners align.
+          Fills the wrapper's content area (wrapper padding = 1 px gap on
+          each side). border-radius is 1 px less than the wrapper so corners
+          align perfectly with the 1 px border ring.
         */}
         <div
           {...getRootProps()}
           className={[
-            "relative m-px flex w-full flex-col items-center justify-center gap-4 rounded-[15px] px-8 py-16 text-center transition-colors duration-150 outline-none",
+            "relative flex w-full flex-col items-center justify-center gap-4 rounded-[15px] px-8 py-16 text-center transition-colors duration-150 outline-none",
             bgColor,
           ].join(" ")}
         >
