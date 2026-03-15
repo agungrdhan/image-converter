@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { useDropzone, type FileRejection, type Accept } from "react-dropzone";
 import { UploadCloud } from "lucide-react";
 import { Toast } from "@/components/ui/Toast";
@@ -42,6 +43,9 @@ export default function DropZone({
   const slotsRemaining = Math.max(0, MAX_QUEUE_SIZE - activeCount);
   const isFull         = slotsRemaining === 0;
   const isDisabled     = disabled || isFull;
+
+  // Compact when any job exists (queued, processing, or converted)
+  const isCompact = useConverterStore((s) => s.jobs.length > 0);
 
   // ── Limit-exceeded toast ─────────────────────────────────────────────────
   const [toastVisible,  setToastVisible]  = useState(false);
@@ -253,8 +257,10 @@ export default function DropZone({
         CSS custom properties live here so every descendant gradient inherits
         them via var() without any extra DOM wiring.
       */}
-      <div
+      <motion.div
         ref={containerRef}
+        layout="size"
+        transition={{ layout: { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] } }}
         className={[
           "group relative w-full rounded-2xl p-px transition-colors duration-150",
           outerBg,
@@ -310,7 +316,8 @@ export default function DropZone({
         <div
           {...getRootProps()}
           className={[
-            "relative flex w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-[15px] px-8 py-16 text-center transition-colors duration-150 outline-none",
+            "relative flex w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-[15px] px-8 text-center transition-[background-color,padding] duration-350 ease-out outline-none",
+            isCompact ? "py-10" : "py-16",
             bgColor,
           ].join(" ")}
         >
@@ -391,7 +398,7 @@ export default function DropZone({
             </div>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       <Toast
         visible={toastVisible}

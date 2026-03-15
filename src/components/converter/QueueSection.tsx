@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 import {
   ArrowRight, ChevronDown, Crosshair, Inbox,
@@ -806,9 +806,55 @@ export default function QueueSection({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isConverting, queuedCount]);
 
+  // ── Scroll container + fade gradient refs ─────────────────────────────────
+  const scrollRef        = useRef<HTMLDivElement>(null);
+  const topFadeRef       = useRef<HTMLDivElement>(null);
+  const bottomFadeRef    = useRef<HTMLDivElement>(null);
+  const rafScrollRef     = useRef<number | null>(null);
+  const prevJobCountRef  = useRef(visibleJobs.length);
+
+  const updateFades = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atTop    = el.scrollTop <= 1;
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    if (topFadeRef.current)    topFadeRef.current.style.opacity    = atTop    ? "0" : "1";
+    if (bottomFadeRef.current) bottomFadeRef.current.style.opacity = atBottom ? "0" : "1";
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    if (rafScrollRef.current !== null) return;
+    rafScrollRef.current = requestAnimationFrame(() => {
+      updateFades();
+      rafScrollRef.current = null;
+    });
+  }, [updateFades]);
+
+  // Re-check fades whenever the list grows or shrinks
+  useEffect(() => {
+    requestAnimationFrame(updateFades);
+  }, [visibleJobs.length, updateFades]);
+
+  // Auto-scroll to bottom when a new job is added
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (visibleJobs.length > prevJobCountRef.current) {
+      requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
+    }
+    prevJobCountRef.current = visibleJobs.length;
+  }, [visibleJobs.length]);
+
+  // Cleanup pending RAF on unmount
+  useEffect(() => () => {
+    if (rafScrollRef.current !== null) cancelAnimationFrame(rafScrollRef.current);
+  }, []);
+
   return (
     <>
       <div className="flex flex-col gap-3">
+
+        {/* ── Fixed header ─────────────────────────────────────────────── */}
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
             Queue ({countLabel})
@@ -824,49 +870,76 @@ export default function QueueSection({
           )}
         </div>
 
-        {isEmpty ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
-            <Inbox className="size-7 text-secondary/30" />
-            <p className="text-sm font-medium text-secondary/50">No files in queue</p>
-            <p className="text-[11px] text-secondary/35">
-              Drop images above or browse to add files.
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-col gap-2">
-              <AnimatePresence initial={false}>
-                {visibleJobs.map((job, i) => (
-                  <QueueCard
-                    key={job.id}
-                    job={job}
-                    index={i}
-                    onDefaultsApplied={handleDefaultsApplied}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
+        {/* ── Scrollable list with fade edges ──────────────────────────── */}
+        <div className="relative">
+          {/* Top fade — only visible when scrolled down */}
+          <div
+            ref={topFadeRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 transition-opacity duration-200"
+            style={{ opacity: 0, background: "linear-gradient(to bottom, #0A0A0F, transparent)" }}
+          />
 
-            <Button
-              variant="primary"
-              size="lg"
-              className="mt-1 w-full"
-              onClick={onConvertAll}
-              disabled={isConverting || queuedCount === 0}
-            >
-              {isConverting ? (
-                processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
-              ) : (
-                <>
-                  {`Convert All (${queuedCount})`}
-                  <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
-                    {isMac ? "⌘↵" : "Ctrl↵"}
-                  </kbd>
-                </>
-              )}
-            </Button>
-          </>
+          <div
+            ref={scrollRef}
+            className="scrollbar-thin min-h-[120px] max-h-[45vh] overflow-y-auto overscroll-contain scroll-smooth"
+            onScroll={handleScroll}
+          >
+            {isEmpty ? (
+              <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
+                <Inbox className="size-7 text-secondary/30" />
+                <p className="text-sm font-medium text-secondary/50">No files in queue</p>
+                <p className="text-[11px] text-secondary/35">
+                  Drop images above or browse to add files.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 pr-1 pb-1">
+                <AnimatePresence initial={false}>
+                  {visibleJobs.map((job, i) => (
+                    <QueueCard
+                      key={job.id}
+                      job={job}
+                      index={i}
+                      onDefaultsApplied={handleDefaultsApplied}
+                    />
+                  ))}
+                </AnimatePresence>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom fade — only visible when more content exists below */}
+          <div
+            ref={bottomFadeRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8 transition-opacity duration-200"
+            style={{ opacity: 0, background: "linear-gradient(to top, #0A0A0F, transparent)" }}
+          />
+        </div>
+
+        {/* ── Fixed CTA — outside scroll, always anchored at bottom ────── */}
+        {!isEmpty && (
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={onConvertAll}
+            disabled={isConverting || queuedCount === 0}
+          >
+            {isConverting ? (
+              processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
+            ) : (
+              <>
+                {`Convert All (${queuedCount})`}
+                <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
+                  {isMac ? "⌘↵" : "Ctrl↵"}
+                </kbd>
+              </>
+            )}
+          </Button>
         )}
+
       </div>
 
       {/* Clear-all undo toast */}

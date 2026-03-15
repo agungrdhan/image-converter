@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { saveAs } from "file-saver";
 import JSZip from "jszip";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
@@ -358,10 +358,55 @@ export default function ConvertedSection() {
 
   const isEmpty = completedJobs.length === 0;
 
+  // ── Scroll container + fade gradient refs ─────────────────────────────────
+  const scrollRef       = useRef<HTMLDivElement>(null);
+  const topFadeRef      = useRef<HTMLDivElement>(null);
+  const bottomFadeRef   = useRef<HTMLDivElement>(null);
+  const rafScrollRef    = useRef<number | null>(null);
+  const prevJobCountRef = useRef(completedJobs.length);
+
+  const updateFades = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const atTop    = el.scrollTop <= 1;
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    if (topFadeRef.current)    topFadeRef.current.style.opacity    = atTop    ? "0" : "1";
+    if (bottomFadeRef.current) bottomFadeRef.current.style.opacity = atBottom ? "0" : "1";
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    if (rafScrollRef.current !== null) return;
+    rafScrollRef.current = requestAnimationFrame(() => {
+      updateFades();
+      rafScrollRef.current = null;
+    });
+  }, [updateFades]);
+
+  // Re-check fades whenever the list grows or shrinks
+  useEffect(() => {
+    requestAnimationFrame(updateFades);
+  }, [completedJobs.length, updateFades]);
+
+  // Auto-scroll to bottom when a new converted result appears
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (completedJobs.length > prevJobCountRef.current) {
+      requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
+    }
+    prevJobCountRef.current = completedJobs.length;
+  }, [completedJobs.length]);
+
+  // Cleanup pending RAF on unmount
+  useEffect(() => () => {
+    if (rafScrollRef.current !== null) cancelAnimationFrame(rafScrollRef.current);
+  }, []);
+
   return (
     <>
     <div className="flex flex-col gap-3">
-      {/* Toolbar */}
+
+      {/* ── Fixed header ───────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
           Converted ({completedJobs.length})
@@ -378,40 +423,64 @@ export default function ConvertedSection() {
         )}
       </div>
 
-      {/* Empty state */}
-      {isEmpty ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
-          <CheckCircle2 className="size-7 text-secondary/30" />
-          <p className="text-sm font-medium text-secondary/50">No converted files yet</p>
-          <p className="text-[11px] text-secondary/35">
-            Converted files will appear here.
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-col gap-2">
-            <AnimatePresence initial={false}>
-              {completedJobs.map((job, i) => (
-                <ConvertedCard key={job.id} job={job} index={i} />
-              ))}
-            </AnimatePresence>
-          </div>
+      {/* ── Scrollable list with fade edges ────────────────────────────── */}
+      <div className="relative">
+        {/* Top fade — only visible when scrolled down */}
+        <div
+          ref={topFadeRef}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 transition-opacity duration-200"
+          style={{ opacity: 0, background: "linear-gradient(to bottom, #0A0A0F, transparent)" }}
+        />
 
-          {doneJobs.length >= 1 && (
-            <Button
-              variant="primary"
-              size="lg"
-              className="mt-1 w-full"
-              onClick={handleDownloadAll}
-            >
-              <Download className="size-4" />
-              {doneJobs.length === 1
-                ? "Download"
-                : `Download All (${doneJobs.length})`}
-            </Button>
+        <div
+          ref={scrollRef}
+          className="scrollbar-thin min-h-[120px] max-h-[45vh] overflow-y-auto overscroll-contain scroll-smooth"
+          onScroll={handleScroll}
+        >
+          {isEmpty ? (
+            <div className="flex h-full min-h-[120px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
+              <CheckCircle2 className="size-7 text-secondary/30" />
+              <p className="text-sm font-medium text-secondary/50">No converted files yet</p>
+              <p className="text-[11px] text-secondary/35">
+                Converted files will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 pr-1 pb-1">
+              <AnimatePresence initial={false}>
+                {completedJobs.map((job, i) => (
+                  <ConvertedCard key={job.id} job={job} index={i} />
+                ))}
+              </AnimatePresence>
+            </div>
           )}
-        </>
+        </div>
+
+        {/* Bottom fade — only visible when more content exists below */}
+        <div
+          ref={bottomFadeRef}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8 transition-opacity duration-200"
+          style={{ opacity: 0, background: "linear-gradient(to top, #0A0A0F, transparent)" }}
+        />
+      </div>
+
+      {/* ── Fixed CTA — outside scroll, always anchored at bottom ──────── */}
+      {!isEmpty && doneJobs.length >= 1 && (
+        <Button
+          variant="primary"
+          size="lg"
+          className="w-full"
+          onClick={handleDownloadAll}
+        >
+          <Download className="size-4" />
+          {doneJobs.length === 1
+            ? "Download"
+            : `Download All (${doneJobs.length})`}
+        </Button>
       )}
+
     </div>
 
     <Toast
