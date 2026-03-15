@@ -51,6 +51,7 @@ export default function DropZone({
   const containerRef      = useRef<HTMLDivElement>(null);
   const glowBorderRef     = useRef<HTMLDivElement>(null);
   const surfaceRef        = useRef<HTMLDivElement>(null);
+  const dragRingsRef      = useRef<HTMLDivElement>(null);
   const mousePositionRef  = useRef({ x: 0, y: 0 });
   const rafIdRef          = useRef<number | null>(null);
   // Cached media-query results — populated after mount, updated on change
@@ -155,13 +156,37 @@ export default function DropZone({
     }
   }, []);
 
-  // ── Intensify glow when files are dragged over ────────────────────────────
+  // ── Track cursor during OS file drag (mousemove doesn't fire during drag) ──
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    if (!canHoverRef.current || prefersReducedMotionRef.current) return;
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    mousePositionRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
+    rafIdRef.current = requestAnimationFrame(() => {
+      if (!containerRef.current) return;
+      const { x, y } = mousePositionRef.current;
+      containerRef.current.style.setProperty("--glow-x", `${x}px`);
+      containerRef.current.style.setProperty("--glow-y", `${y}px`);
+    });
+  }, []);
+
+  // ── Drag-active: rings always respond; glow only on hover-capable devices ──
   useEffect(() => {
+    // Concentric rings fade in/out on drag regardless of device type
+    if (dragRingsRef.current) {
+      dragRingsRef.current.style.transition = isDragActive
+        ? "opacity 400ms ease"
+        : "opacity 700ms ease";
+      dragRingsRef.current.style.opacity = isDragActive ? "1" : "0";
+    }
+
+    // Glow intensification requires a pointer device
     if (!canHoverRef.current || prefersReducedMotionRef.current) return;
 
     if (isDragActive) {
-      containerRef.current?.style.setProperty("--glow-radius",    "380px");
-      containerRef.current?.style.setProperty("--surface-alpha",  "0.13");
+      containerRef.current?.style.setProperty("--glow-radius",   "380px");
+      containerRef.current?.style.setProperty("--surface-alpha", "0.13");
       if (glowBorderRef.current) {
         glowBorderRef.current.style.transition = "opacity 150ms ease";
         glowBorderRef.current.style.opacity    = "1";
@@ -188,13 +213,7 @@ export default function DropZone({
     ? "bg-accent"
     : "bg-white/[0.18] motion-reduce:hover:bg-accent/50";
 
-  const bgColor = isFull
-    ? "bg-[#0D0D1A]"
-    : isDragReject
-    ? "bg-error/10"
-    : isDragActive
-    ? "bg-accent/10"
-    : "bg-[#0D0D1A]";
+  const bgColor = isDragReject ? "bg-error/10" : "bg-[#0D0D1A]";
 
   const iconColor = isFull
     ? "text-secondary/25"
@@ -252,6 +271,7 @@ export default function DropZone({
         onMouseMove={handleMouseMove}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onDragOver={handleDragOver}
       >
         {/*
           ── Cursor-tracking glow border ────────────────────────────────────
@@ -290,7 +310,7 @@ export default function DropZone({
         <div
           {...getRootProps()}
           className={[
-            "relative flex w-full flex-col items-center justify-center gap-4 rounded-[15px] px-8 py-16 text-center transition-colors duration-150 outline-none",
+            "relative flex w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-[15px] px-8 py-16 text-center transition-colors duration-150 outline-none",
             bgColor,
           ].join(" ")}
         >
@@ -301,6 +321,7 @@ export default function DropZone({
             is driven by --surface-alpha, default 0.06).
             Hidden by CSS when prefers-reduced-motion is active.
           */}
+          {/* ── Surface reflection (cursor-following) ──────────────────── */}
           <div
             ref={surfaceRef}
             aria-hidden
@@ -309,6 +330,29 @@ export default function DropZone({
               opacity:    0,
               background:
                 "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(108, 92, 231, var(--surface-alpha, 0.05)) 0%, transparent 65%)",
+            }}
+          />
+
+          {/*
+            ── Drag-active concentric rings ────────────────────────────────
+            Three rings centered in the zone, fading outward in opacity.
+            They radiate from the center like a sonar/radar pulse, providing
+            depth and visual interest without any solid fill.
+            overflow-hidden on the parent clips them to the rounded rect —
+            the resulting arcs look intentional on a wide, short container.
+            Hidden for reduced-motion users.
+          */}
+          <div
+            ref={dragRingsRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-0 motion-reduce:hidden"
+            style={{
+              opacity: 0,
+              background: [
+                "radial-gradient(circle at 50% 50%, transparent 57px,  rgba(108,92,231,0.22) 58px,  rgba(108,92,231,0.22) 60px,  transparent 61px)",
+                "radial-gradient(circle at 50% 50%, transparent 112px, rgba(108,92,231,0.12) 113px, rgba(108,92,231,0.12) 115px, transparent 116px)",
+                "radial-gradient(circle at 50% 50%, transparent 177px, rgba(108,92,231,0.06) 178px, rgba(108,92,231,0.06) 180px, transparent 181px)",
+              ].join(", "),
             }}
           />
 
@@ -329,7 +373,7 @@ export default function DropZone({
                 Some files are not supported
               </p>
             ) : isDragActive ? (
-              <p className="text-sm font-medium text-accent">
+              <p className="text-sm font-medium text-primary/80">
                 Drop your images here
               </p>
             ) : (
