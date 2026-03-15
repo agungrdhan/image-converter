@@ -194,7 +194,7 @@ export function FormatChip({
           {showTooltip && (
             <span
               role="tooltip"
-              className="absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 rounded-lg border border-surface-elevated bg-canvas px-2.5 py-2 text-left text-[11px] leading-snug text-secondary shadow-xl"
+              className="absolute bottom-full left-1/2 z-50 mb-1.5 w-48 -translate-x-1/2 rounded-lg border border-surface-elevated bg-canvas px-2.5 py-2 text-left text-[11px] leading-snug text-secondary shadow-xl normal-case"
             >
               {tooltip}
             </span>
