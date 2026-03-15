@@ -46,14 +46,14 @@ const LOSSLESS_FORMATS = new Set(["png", "qoi"]);
 
 const cardVariants: Variants = {
   hidden:  { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.22, ease: "easeOut" } },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.22, ease: "easeOut" as const } },
   exit:    { opacity: 0, x: -16, transition: { duration: 0.16 } },
 };
 
 const dotVariants = {
   initial: { scale: 0, opacity: 0 },
-  animate: { scale: 1, opacity: 1, transition: { duration: 0.15, ease: "easeOut" } },
-  exit:    { scale: 0, opacity: 0, transition: { duration: 0.12, ease: "easeIn"  } },
+  animate: { scale: 1, opacity: 1, transition: { duration: 0.15, ease: "easeOut" as const } },
+  exit:    { scale: 0, opacity: 0, transition: { duration: 0.12, ease: "easeIn"  as const } },
 };
 
 // ---------------------------------------------------------------------------

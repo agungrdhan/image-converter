@@ -134,7 +134,7 @@ function ErrorDisplay({ raw, targetFormat }: { raw: string; targetFormat: string
 
 const cardVariants: Variants = {
   hidden: { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0,  transition: { duration: 0.22, ease: "easeOut" } },
+  visible: { opacity: 1, y: 0,  transition: { duration: 0.22, ease: "easeOut" as const } },
   exit:   { opacity: 0, x: 16, transition: { duration: 0.16 } },
 };
 
