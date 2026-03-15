@@ -466,19 +466,24 @@ export default function ConvertedSection() {
         />
       </div>
 
-      {/* ── Fixed CTA — outside scroll, always anchored at bottom ──────── */}
+      {/* ── Sticky CTA — pins to viewport bottom when section overflows ── */}
       {!isEmpty && doneJobs.length >= 1 && (
-        <Button
-          variant="primary"
-          size="lg"
-          className="w-full"
-          onClick={handleDownloadAll}
+        <div
+          className="sticky bottom-0 z-20 pt-8 pb-4"
+          style={{ background: "linear-gradient(to bottom, transparent, #0A0A0F 45%)" }}
         >
-          <Download className="size-4" />
-          {doneJobs.length === 1
-            ? "Download"
-            : `Download All (${doneJobs.length})`}
-        </Button>
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={handleDownloadAll}
+          >
+            <Download className="size-4" />
+            {doneJobs.length === 1
+              ? "Download"
+              : `Download All (${doneJobs.length})`}
+          </Button>
+        </div>
       )}
 
     </div>

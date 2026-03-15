@@ -918,26 +918,31 @@ export default function QueueSection({
           />
         </div>
 
-        {/* ── Fixed CTA — outside scroll, always anchored at bottom ────── */}
+        {/* ── Sticky CTA — pins to viewport bottom when section overflows ── */}
         {!isEmpty && (
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full"
-            onClick={onConvertAll}
-            disabled={isConverting || queuedCount === 0}
+          <div
+            className="sticky bottom-0 z-20 pt-8 pb-4"
+            style={{ background: "linear-gradient(to bottom, transparent, #0A0A0F 45%)" }}
           >
-            {isConverting ? (
-              processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
-            ) : (
-              <>
-                {`Convert All (${queuedCount})`}
-                <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
-                  {isMac ? "⌘↵" : "Ctrl↵"}
-                </kbd>
-              </>
-            )}
-          </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={onConvertAll}
+              disabled={isConverting || queuedCount === 0}
+            >
+              {isConverting ? (
+                processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
+              ) : (
+                <>
+                  {`Convert All (${queuedCount})`}
+                  <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
+                    {isMac ? "⌘↵" : "Ctrl↵"}
+                  </kbd>
+                </>
+              )}
+            </Button>
+          </div>
         )}
 
       </div>
