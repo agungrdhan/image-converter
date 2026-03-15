@@ -6,6 +6,7 @@ import JSZip from "jszip";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { ArrowRight, CheckCircle2, ChevronRight, Download, RefreshCw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
+import { Toast } from "@/components/ui/Toast";
 import { useConverterStore, type ConversionJob } from "@/stores/converter-store";
 import {
   createDownloadUrl,
@@ -301,8 +302,13 @@ function ConvertedCard({ job, index }: { job: ConversionJob; index: number }) {
 // ---------------------------------------------------------------------------
 
 export default function ConvertedSection() {
-  const jobs         = useConverterStore((s) => s.jobs);
+  const jobs           = useConverterStore((s) => s.jobs);
   const clearCompleted = useConverterStore((s) => s.clearCompleted);
+  const undoClear      = useConverterStore((s) => s.undoClear);
+  const commitClear    = useConverterStore((s) => s.commitClear);
+
+  const [toastVisible, setToastVisible]   = useState(false);
+  const [clearedCount, setClearedCount]   = useState(0);
 
   const completedJobs = jobs.filter(
     (j) => j.status === "done" || j.status === "error",
@@ -310,6 +316,23 @@ export default function ConvertedSection() {
   const doneJobs = completedJobs.filter(
     (j) => j.status === "done" && j.outputBlob != null,
   ) as (ConversionJob & { outputBlob: Blob })[];
+
+  function handleClearAll() {
+    const count = completedJobs.length;
+    clearCompleted();
+    setClearedCount(count);
+    setToastVisible(true);
+  }
+
+  function handleUndo() {
+    undoClear();
+    setToastVisible(false);
+  }
+
+  function handleToastDismiss() {
+    commitClear();
+    setToastVisible(false);
+  }
 
   async function handleDownloadAll() {
     if (doneJobs.length === 1) {
@@ -336,6 +359,7 @@ export default function ConvertedSection() {
   const isEmpty = completedJobs.length === 0;
 
   return (
+    <>
     <div className="flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-2">
@@ -346,7 +370,7 @@ export default function ConvertedSection() {
         {!isEmpty && (
           <button
             type="button"
-            onClick={clearCompleted}
+            onClick={handleClearAll}
             className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
           >
             Clear All
@@ -389,5 +413,14 @@ export default function ConvertedSection() {
         </>
       )}
     </div>
+
+    <Toast
+      visible={toastVisible}
+      message={`Cleared ${clearedCount} ${clearedCount === 1 ? "file" : "files"}`}
+      actionLabel="Undo"
+      onAction={handleUndo}
+      onDismiss={handleToastDismiss}
+    />
+    </>
   );
 }

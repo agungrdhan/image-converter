@@ -5,6 +5,14 @@ export type CompressionMode  = "quality" | "targetSize";
 
 export type ProcessingPhase = "decoding" | "encoding" | "optimizing";
 
+/** The four user-facing conversion settings that exist both per-job and as global defaults. */
+export interface GlobalSettings {
+  targetFormat:    string;
+  quality:         number;
+  compressionMode: CompressionMode;
+  targetSizeKB:    number | null;
+}
+
 export interface ConversionJob {
   id: string;
   file: File;
@@ -18,6 +26,9 @@ export interface ConversionJob {
   compressionMode: CompressionMode;
   /** Target output size in KB. Only relevant when compressionMode is 'targetSize'. */
   targetSizeKB: number | null;
+  /** True when the user has manually changed per-job settings, preventing
+   *  global-default propagation from overwriting those choices. */
+  isOverridden: boolean;
   status: ConversionStatus;
   progress: number;
   outputBlob: Blob | null;
@@ -40,46 +51,85 @@ export interface ConversionJob {
 
 interface ConverterState {
   jobs: ConversionJob[];
-  /** Jobs staged for deletion during the undo window after "Clear All". */
+  /** Jobs staged for deletion during the undo window after "Clear All" in ConvertedSection. */
   pendingClear: ConversionJob[];
-  defaultTargetFormat: string;
-  defaultQuality: number;
+  /** Queued jobs staged for deletion during the undo window after "Clear All" in QueueSection. */
+  pendingQueueClear: ConversionJob[];
+  defaultTargetFormat:    string;
+  defaultQuality:         number;
   defaultCompressionMode: CompressionMode;
-  defaultTargetSizeKB: number | null;
+  defaultTargetSizeKB:    number | null;
 }
 
-type JobSettings = Partial<{
-  targetFormat: string;
-  quality: number;
-  compressionMode: CompressionMode;
-  targetSizeKB: number | null;
-}>;
+type JobSettings = Partial<GlobalSettings>;
 
 interface ConverterActions {
   addJobs: (files: File[]) => void;
   removeJob: (id: string) => void;
   updateJob: (id: string, patch: Partial<ConversionJob>) => void;
+  /** Applies per-job setting overrides and marks the job as overridden. */
   updateJobSettings: (id: string, settings: JobSettings) => void;
-  setTargetFormat: (format: string) => void;
-  setQuality: (quality: number) => void;
+  /** Resets a job's settings back to the current global defaults and clears its override flag. */
+  resetJobToDefaults: (id: string) => void;
+
+  // ── Global default setters ──────────────────────────────────────────────
+  // Each setter updates the stored default AND propagates to all queued jobs
+  // where isOverridden is false, keeping them in sync.
+  setTargetFormat:    (format: string) => void;
+  setQuality:         (quality: number) => void;
   setCompressionMode: (mode: CompressionMode) => void;
-  setTargetSizeKB: (kb: number | null) => void;
+  setTargetSizeKB:    (kb: number | null) => void;
+
+  // ── Bulk settings actions ───────────────────────────────────────────────
+  /**
+   * Updates all four global defaults to `settings` and propagates to every
+   * queued job that has NOT been manually overridden. Overridden jobs are
+   * left untouched.
+   */
+  applyAsNewDefault: (settings: GlobalSettings) => void;
+  /**
+   * Writes `settings` to every queued job regardless of override status,
+   * clears all their isOverridden flags, and updates the global defaults.
+   * Use this as a "force-apply to everything" action.
+   */
+  applyToAllOverridden: (settings: GlobalSettings) => void;
+
+  // ── Derived query ───────────────────────────────────────────────────────
+  /** Returns the number of currently queued jobs that have been manually overridden. */
+  getOverrideCount: () => number;
+
+  // ── Clear / undo ────────────────────────────────────────────────────────
   /** Moves completed/errored jobs to pendingClear (shows undo toast). */
   clearCompleted: () => void;
   /** Restores jobs from pendingClear back into the main list. */
   undoClear: () => void;
   /** Permanently discards pendingClear (called when the undo window expires). */
   commitClear: () => void;
+  /** Moves queued jobs to pendingQueueClear (shows undo toast). */
+  clearQueued: () => void;
+  /** Restores jobs from pendingQueueClear back into the main list. */
+  undoQueueClear: () => void;
+  /** Permanently discards pendingQueueClear (called when the undo window expires). */
+  commitQueueClear: () => void;
+
   reconvertJob: (id: string) => void;
-  moveToQueue: (id: string) => void;
+  moveToQueue:  (id: string) => void;
 }
 
 type ConverterStore = ConverterState & ConverterActions;
 
-const DEFAULT_QUALITY          = 85;
-const DEFAULT_FORMAT           = "webp";
-const DEFAULT_COMPRESSION_MODE = "quality" satisfies CompressionMode;
-const DEFAULT_TARGET_SIZE_KB   = null;
+// ---------------------------------------------------------------------------
+// Initial defaults
+// ---------------------------------------------------------------------------
+
+const DEFAULT_QUALITY:          number          = 85;
+const DEFAULT_FORMAT:           string          = "webp";
+const DEFAULT_COMPRESSION_MODE: CompressionMode = "quality";
+const DEFAULT_TARGET_SIZE_KB:   number | null   = null;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 function deriveSourceFormat(file: File): string {
   const mime = file.type;
@@ -88,13 +138,41 @@ function deriveSourceFormat(file: File): string {
   return ext ?? "unknown";
 }
 
+/** Apply a GlobalSettings object to a job (without touching isOverridden). */
+function applySettings(job: ConversionJob, s: GlobalSettings): ConversionJob {
+  return {
+    ...job,
+    targetFormat:    s.targetFormat,
+    quality:         s.quality,
+    compressionMode: s.compressionMode,
+    targetSizeKB:    s.targetSizeKB,
+  };
+}
+
+/** Extracts the four default fields from state into a GlobalSettings object. */
+function defaultsFromState(state: ConverterState): GlobalSettings {
+  return {
+    targetFormat:    state.defaultTargetFormat,
+    quality:         state.defaultQuality,
+    compressionMode: state.defaultCompressionMode,
+    targetSizeKB:    state.defaultTargetSizeKB,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
+
 export const useConverterStore = create<ConverterStore>((set, get) => ({
   jobs:                   [],
   pendingClear:           [],
+  pendingQueueClear:      [],
   defaultTargetFormat:    DEFAULT_FORMAT,
   defaultQuality:         DEFAULT_QUALITY,
   defaultCompressionMode: DEFAULT_COMPRESSION_MODE,
   defaultTargetSizeKB:    DEFAULT_TARGET_SIZE_KB,
+
+  // ── Job creation ──────────────────────────────────────────────────────────
 
   addJobs: (files) => {
     const {
@@ -114,6 +192,7 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       quality:              defaultQuality,
       compressionMode:      defaultCompressionMode,
       targetSizeKB:         defaultTargetSizeKB,
+      isOverridden:         false,
       status:               "queued",
       progress:             0,
       outputBlob:           null,
@@ -130,6 +209,8 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
     set((state) => ({ jobs: [...state.jobs, ...newJobs] }));
   },
 
+  // ── Job mutations ─────────────────────────────────────────────────────────
+
   removeJob: (id) =>
     set((state) => ({ jobs: state.jobs.filter((j) => j.id !== id) })),
 
@@ -140,13 +221,101 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
 
   updateJobSettings: (id, settings) =>
     set((state) => ({
-      jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...settings } : j)),
+      jobs: state.jobs.map((j) =>
+        j.id === id ? { ...j, ...settings, isOverridden: true } : j,
+      ),
     })),
 
-  setTargetFormat:    (format) => set({ defaultTargetFormat: format }),
-  setQuality:         (quality) => set({ defaultQuality: quality }),
-  setCompressionMode: (mode) => set({ defaultCompressionMode: mode }),
-  setTargetSizeKB:    (kb) => set({ defaultTargetSizeKB: kb }),
+  resetJobToDefaults: (id) =>
+    set((state) => {
+      const defaults = defaultsFromState(state);
+      return {
+        jobs: state.jobs.map((j) =>
+          j.id === id
+            ? { ...applySettings(j, defaults), isOverridden: false }
+            : j,
+        ),
+      };
+    }),
+
+  // ── Global default setters (propagate to non-overridden queued jobs) ──────
+
+  setTargetFormat: (format) =>
+    set((state) => ({
+      defaultTargetFormat: format,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued" && !j.isOverridden
+          ? { ...j, targetFormat: format }
+          : j,
+      ),
+    })),
+
+  setQuality: (quality) =>
+    set((state) => ({
+      defaultQuality: quality,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued" && !j.isOverridden ? { ...j, quality } : j,
+      ),
+    })),
+
+  setCompressionMode: (mode) =>
+    set((state) => ({
+      defaultCompressionMode: mode,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued" && !j.isOverridden
+          ? {
+              ...j,
+              compressionMode: mode,
+              // Keep quality and targetSizeKB consistent with the paired default
+              quality:      state.defaultQuality,
+              targetSizeKB: state.defaultTargetSizeKB,
+            }
+          : j,
+      ),
+    })),
+
+  setTargetSizeKB: (kb) =>
+    set((state) => ({
+      defaultTargetSizeKB: kb,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued" && !j.isOverridden ? { ...j, targetSizeKB: kb } : j,
+      ),
+    })),
+
+  // ── Bulk settings actions ─────────────────────────────────────────────────
+
+  applyAsNewDefault: (settings) =>
+    set((state) => ({
+      defaultTargetFormat:    settings.targetFormat,
+      defaultQuality:         settings.quality,
+      defaultCompressionMode: settings.compressionMode,
+      defaultTargetSizeKB:    settings.targetSizeKB,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued" && !j.isOverridden
+          ? applySettings(j, settings)
+          : j,
+      ),
+    })),
+
+  applyToAllOverridden: (settings) =>
+    set((state) => ({
+      defaultTargetFormat:    settings.targetFormat,
+      defaultQuality:         settings.quality,
+      defaultCompressionMode: settings.compressionMode,
+      defaultTargetSizeKB:    settings.targetSizeKB,
+      jobs: state.jobs.map((j) =>
+        j.status === "queued"
+          ? { ...applySettings(j, settings), isOverridden: false }
+          : j,
+      ),
+    })),
+
+  // ── Derived query ─────────────────────────────────────────────────────────
+
+  getOverrideCount: () =>
+    get().jobs.filter((j) => j.status === "queued" && j.isOverridden).length,
+
+  // ── Clear / undo ──────────────────────────────────────────────────────────
 
   clearCompleted: () =>
     set((state) => {
@@ -166,6 +335,25 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
     })),
 
   commitClear: () => set({ pendingClear: [] }),
+
+  clearQueued: () =>
+    set((state) => {
+      const toStage = state.jobs.filter((j) => j.status === "queued");
+      return {
+        jobs:              state.jobs.filter((j) => j.status !== "queued"),
+        pendingQueueClear: toStage,
+      };
+    }),
+
+  undoQueueClear: () =>
+    set((state) => ({
+      jobs:              [...state.jobs, ...state.pendingQueueClear],
+      pendingQueueClear: [],
+    })),
+
+  commitQueueClear: () => set({ pendingQueueClear: [] }),
+
+  // ── Reconvert ─────────────────────────────────────────────────────────────
 
   reconvertJob: (id) =>
     set((state) => ({

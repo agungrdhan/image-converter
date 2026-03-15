@@ -2,9 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { ArrowRight, ChevronDown, Crosshair, Inbox, SlidersHorizontal, Square, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight, ChevronDown, Crosshair, Inbox,
+  SlidersHorizontal, Square, Trash2, TriangleAlert,
+} from "lucide-react";
 import { Badge, Button } from "@/components/ui";
-import { useConverterStore, type CompressionMode, type ConversionJob, type ProcessingPhase } from "@/stores/converter-store";
+import { Toast } from "@/components/ui/Toast";
+import {
+  useConverterStore,
+  type CompressionMode,
+  type ConversionJob,
+  type ProcessingPhase,
+} from "@/stores/converter-store";
 import { formatFileSize, truncateFileName } from "@/lib/utils/file-utils";
 import { workerPool } from "@/lib/worker/worker-pool";
 
@@ -36,9 +45,15 @@ const LOSSLESS_FORMATS = new Set(["png", "qoi"]);
 // ---------------------------------------------------------------------------
 
 const cardVariants: Variants = {
-  hidden: { opacity: 0, y: 14 },
+  hidden:  { opacity: 0, y: 14 },
   visible: { opacity: 1, y: 0, transition: { duration: 0.22, ease: "easeOut" } },
-  exit:   { opacity: 0, x: -16, transition: { duration: 0.16 } },
+  exit:    { opacity: 0, x: -16, transition: { duration: 0.16 } },
+};
+
+const dotVariants = {
+  initial: { scale: 0, opacity: 0 },
+  animate: { scale: 1, opacity: 1, transition: { duration: 0.15, ease: "easeOut" } },
+  exit:    { scale: 0, opacity: 0, transition: { duration: 0.12, ease: "easeIn"  } },
 };
 
 // ---------------------------------------------------------------------------
@@ -53,24 +68,14 @@ function phaseLabel(phase: ProcessingPhase | null, pass: number | null): string 
   return "Processing…";
 }
 
-// ---------------------------------------------------------------------------
-// Warning helpers
-// ---------------------------------------------------------------------------
-
-/** Normalises format strings so "jpg" and "jpeg" compare equal. */
 function normaliseFormat(fmt: string): string {
   const l = fmt.toLowerCase();
   return l === "jpg" ? "jpeg" : l;
 }
 
-/**
- * Returns an amber warning message for a queued job, or null if none.
- * The two warnings are mutually exclusive by compressionMode.
- */
 function queueWarning(job: ConversionJob): string | null {
   if (job.status !== "queued") return null;
 
-  // Feature 1 — same format in quality mode (lossy re-encode is wasteful)
   if (
     job.compressionMode === "quality" &&
     normaliseFormat(job.sourceFormat) === normaliseFormat(job.targetFormat)
@@ -78,7 +83,6 @@ function queueWarning(job: ConversionJob): string | null {
     return "Same format — consider changing output or using Target Size mode.";
   }
 
-  // Feature 2 — target size is less than 5% of the original file size
   if (
     job.compressionMode === "targetSize" &&
     job.targetSizeKB != null &&
@@ -88,6 +92,12 @@ function queueWarning(job: ConversionJob): string | null {
   }
 
   return null;
+}
+
+function targetSizeLabel(kb: number): string {
+  return kb >= 1024
+    ? `≤ ${(kb / 1024).toFixed(kb % 1024 === 0 ? 0 : 1)} MB`
+    : `≤ ${kb} KB`;
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +145,43 @@ function Thumbnail({ file }: { file: File }) {
 }
 
 // ---------------------------------------------------------------------------
+// OverrideDot — accent dot indicating a per-job custom setting
+// ---------------------------------------------------------------------------
+
+function OverrideDot({ onReset }: { onReset: () => void }) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <div className="relative flex items-center">
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onReset(); }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        aria-label="Custom setting. Click to reset to global default."
+        className="flex cursor-pointer items-center justify-center rounded-full p-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      >
+        <span className="block size-1.5 rounded-full bg-accent" />
+      </button>
+
+      <AnimatePresence>
+        {hovered && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 2 }}
+            animate={{ opacity: 1, scale: 1,   y: 0 }}
+            exit={{    opacity: 0 }}
+            transition={{ duration: 0.1 }}
+            className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-surface-elevated bg-canvas px-2 py-1 text-[10px] leading-snug text-secondary shadow-xl"
+          >
+            Custom setting · click to reset
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // FormatDropdown
 // ---------------------------------------------------------------------------
 
@@ -142,10 +189,12 @@ function FormatDropdown({
   value,
   onChange,
   disabled,
+  onSetAsDefault,
 }: {
   value: string;
   onChange: (fmt: string) => void;
   disabled?: boolean;
+  onSetAsDefault?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -153,9 +202,7 @@ function FormatDropdown({
   useEffect(() => {
     if (!open) return;
     function onPointerDown(e: PointerEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -188,15 +235,13 @@ function FormatDropdown({
             animate={{ opacity: 1, y: 0,  scale: 1    }}
             exit={{    opacity: 0, y: -4, scale: 0.97 }}
             transition={{ duration: 0.12 }}
-            role="listbox"
             className="absolute left-0 top-full z-50 mt-1 flex min-w-[80px] flex-col overflow-hidden rounded-lg border border-surface-elevated bg-canvas shadow-xl"
           >
+            {/* Format options */}
             {FORMAT_OPTIONS.map((fmt) => (
               <button
                 key={fmt.id}
                 type="button"
-                role="option"
-                aria-selected={value === fmt.id}
                 onClick={() => { onChange(fmt.id); setOpen(false); }}
                 className={[
                   "cursor-pointer px-3 py-1.5 text-left text-xs font-medium whitespace-nowrap transition-colors",
@@ -208,6 +253,20 @@ function FormatDropdown({
                 {fmt.display}
               </button>
             ))}
+
+            {/* Set as new default */}
+            {onSetAsDefault && (
+              <>
+                <div className="mx-2 my-0.5 border-t border-surface-elevated/60" />
+                <button
+                  type="button"
+                  onClick={() => { onSetAsDefault(); setOpen(false); }}
+                  className="cursor-pointer px-3 py-1.5 text-left text-[10px] font-medium whitespace-nowrap text-secondary/50 transition-colors hover:text-secondary"
+                >
+                  Set as new default
+                </button>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -220,12 +279,6 @@ function FormatDropdown({
 // ---------------------------------------------------------------------------
 
 type SizeUnit = "KB" | "MB";
-
-function targetSizeLabel(kb: number): string {
-  return kb >= 1024
-    ? `≤ ${(kb / 1024).toFixed(kb % 1024 === 0 ? 0 : 1)} MB`
-    : `≤ ${kb} KB`;
-}
 
 function ModeToggle({
   mode,
@@ -262,14 +315,16 @@ function ModeToggle({
 function CompressionControl({
   job,
   onUpdate,
+  onSetAsDefault,
 }: {
   job: ConversionJob;
   onUpdate: (s: Partial<{ compressionMode: CompressionMode; quality: number; targetSizeKB: number | null }>) => void;
+  onSetAsDefault?: () => void;
 }) {
-  const [open, setOpen]           = useState(false);
-  const [customKB, setCustomKB]   = useState("");
-  const [unit, setUnit]           = useState<SizeUnit>("KB");
-  const ref                       = useRef<HTMLDivElement>(null);
+  const [open, setOpen]         = useState(false);
+  const [customKB, setCustomKB] = useState("");
+  const [unit, setUnit]         = useState<SizeUnit>("KB");
+  const ref                     = useRef<HTMLDivElement>(null);
 
   const isLossless = LOSSLESS_FORMATS.has(job.targetFormat);
 
@@ -290,7 +345,6 @@ function CompressionControl({
     );
   }
 
-  // Trigger label
   const triggerLabel =
     job.compressionMode === "targetSize" && job.targetSizeKB != null
       ? targetSizeLabel(job.targetSizeKB)
@@ -423,6 +477,20 @@ function CompressionControl({
                 </div>
               </div>
             )}
+
+            {/* Set as new default */}
+            {onSetAsDefault && (
+              <>
+                <div className="border-t border-surface-elevated/60" />
+                <button
+                  type="button"
+                  onClick={() => { onSetAsDefault(); setOpen(false); }}
+                  className="cursor-pointer text-left text-[10px] font-medium text-secondary/50 transition-colors hover:text-secondary"
+                >
+                  Set as new default
+                </button>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -434,13 +502,68 @@ function CompressionControl({
 // QueueCard
 // ---------------------------------------------------------------------------
 
-function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
-  const removeJob         = useConverterStore((s) => s.removeJob);
-  const updateJobSettings = useConverterStore((s) => s.updateJobSettings);
+function QueueCard({
+  job,
+  index,
+  onDefaultsApplied,
+}: {
+  job: ConversionJob;
+  index: number;
+  onDefaultsApplied: (count: number) => void;
+}) {
+  const removeJob          = useConverterStore((s) => s.removeJob);
+  const updateJob          = useConverterStore((s) => s.updateJob);
+  const updateJobSettings  = useConverterStore((s) => s.updateJobSettings);
+  const resetJobToDefaults = useConverterStore((s) => s.resetJobToDefaults);
+  const applyAsNewDefault  = useConverterStore((s) => s.applyAsNewDefault);
+
+  // Global defaults — used to detect per-field divergence
+  const defaultTargetFormat    = useConverterStore((s) => s.defaultTargetFormat);
+  const defaultQuality         = useConverterStore((s) => s.defaultQuality);
+  const defaultCompressionMode = useConverterStore((s) => s.defaultCompressionMode);
+  const defaultTargetSizeKB    = useConverterStore((s) => s.defaultTargetSizeKB);
+
+  // Count of non-overridden queued jobs — used for "x files" in the toast
+  const syncedQueuedCount = useConverterStore(
+    (s) => s.jobs.filter((j) => j.status === "queued" && !j.isOverridden).length,
+  );
 
   const isProcessing = job.status === "processing";
+  const isLossless   = LOSSLESS_FORMATS.has(job.targetFormat);
   const label        = phaseLabel(job.processingPhase, job.processingPass);
   const warning      = queueWarning(job);
+
+  // Which fields diverge from current global defaults (only matters when overridden)
+  const formatOverridden = job.isOverridden &&
+    job.targetFormat !== defaultTargetFormat;
+
+  const compressionOverridden = job.isOverridden && !isLossless && (
+    job.compressionMode !== defaultCompressionMode ||
+    job.quality         !== defaultQuality         ||
+    job.targetSizeKB    !== defaultTargetSizeKB
+  );
+
+  function handleReset() {
+    resetJobToDefaults(job.id);
+  }
+
+  function handleSetAsDefault() {
+    // Count non-overridden queued jobs that will receive the new defaults
+    // (captured before the store update)
+    const affectedCount = syncedQueuedCount;
+
+    applyAsNewDefault({
+      targetFormat:    job.targetFormat,
+      quality:         job.quality,
+      compressionMode: job.compressionMode,
+      targetSizeKB:    job.targetSizeKB,
+    });
+
+    // This job now matches the (new) global defaults — clear its override flag
+    updateJob(job.id, { isOverridden: false });
+
+    onDefaultsApplied(affectedCount);
+  }
 
   return (
     <motion.div
@@ -452,12 +575,12 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
       exit="exit"
       className={[
         "relative flex items-start gap-3 rounded-xl border bg-surface px-3 py-2.5",
-        isProcessing    ? "border-accent/30"  :
-        warning         ? "border-amber-500/20" :
-                          "border-surface-elevated",
+        isProcessing ? "border-accent/30"       :
+        warning      ? "border-amber-500/20"    :
+                       "border-surface-elevated",
       ].join(" ")}
     >
-      {/* Pulsing border overlay while processing */}
+      {/* Pulsing border while processing */}
       {isProcessing && (
         <motion.span
           aria-hidden
@@ -482,14 +605,32 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Badge label={job.sourceFormat} />
           <ArrowRight className="size-3 shrink-0 text-secondary" />
-          <FormatDropdown
-            value={job.targetFormat}
-            onChange={(fmt) => updateJobSettings(job.id, { targetFormat: fmt })}
-            disabled={isProcessing}
-          />
+
+          {/* Format dropdown + override dot */}
+          <div className="flex items-center">
+            <FormatDropdown
+              value={job.targetFormat}
+              onChange={(fmt) => updateJobSettings(job.id, { targetFormat: fmt })}
+              disabled={isProcessing}
+              onSetAsDefault={handleSetAsDefault}
+            />
+            <AnimatePresence>
+              {formatOverridden && (
+                <motion.div
+                  key="fmt-dot"
+                  variants={dotVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                >
+                  <OverrideDot onReset={handleReset} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           {isProcessing ? (
-            /* Processing state — animated phase label + elapsed timer */
+            /* Processing — animated phase label + elapsed timer */
             <div className="flex items-center gap-1.5">
               <AnimatePresence mode="wait">
                 <motion.span
@@ -508,20 +649,36 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
               )}
             </div>
           ) : (
-            /* Default queued state — file size + compression control */
+            /* Queued — file size + compression control + optional compression dot */
             <>
               <span className="text-[10px] text-secondary">
                 {formatFileSize(job.fileSize)}
               </span>
-              <CompressionControl
-                job={job}
-                onUpdate={(s) => updateJobSettings(job.id, s)}
-              />
+              <div className="flex items-center">
+                <CompressionControl
+                  job={job}
+                  onUpdate={(s) => updateJobSettings(job.id, s)}
+                  onSetAsDefault={handleSetAsDefault}
+                />
+                <AnimatePresence>
+                  {compressionOverridden && (
+                    <motion.div
+                      key="cmp-dot"
+                      variants={dotVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                    >
+                      <OverrideDot onReset={handleReset} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </>
           )}
         </div>
 
-        {/* Inline warning — shown only when queued and a condition is triggered */}
+        {/* Inline warning */}
         <AnimatePresence initial={false}>
           {warning && (
             <motion.div
@@ -543,7 +700,6 @@ function QueueCard({ job, index }: { job: ConversionJob; index: number }) {
 
       <div className="mt-0.5 shrink-0">
         {isProcessing ? (
-          /* Cancel — terminates the worker and resets job to queued */
           <button
             type="button"
             onClick={() => workerPool.cancel(job.id)}
@@ -581,7 +737,11 @@ export default function QueueSection({
   onConvertAll,
   isConverting = false,
 }: QueueSectionProps) {
-  const jobs            = useConverterStore((s) => s.jobs);
+  const jobs             = useConverterStore((s) => s.jobs);
+  const clearQueued      = useConverterStore((s) => s.clearQueued);
+  const undoQueueClear   = useConverterStore((s) => s.undoQueueClear);
+  const commitQueueClear = useConverterStore((s) => s.commitQueueClear);
+
   const visibleJobs     = jobs.filter((j) => j.status === "queued" || j.status === "processing");
   const queuedCount     = jobs.filter((j) => j.status === "queued").length;
   const processingCount = jobs.filter((j) => j.status === "processing").length;
@@ -591,14 +751,45 @@ export default function QueueSection({
     ? `${queuedCount} queued · ${processingCount} processing`
     : String(queuedCount);
 
-  // Platform-aware shortcut label (⌘ on Mac, Ctrl on others)
+  // ── Clear-all toast ───────────────────────────────────────────────────────
+  const [clearToastVisible, setClearToastVisible] = useState(false);
+  const [clearedCount, setClearedCount]           = useState(0);
+
+  function handleClearAll() {
+    setClearedCount(queuedCount);
+    clearQueued();
+    setClearToastVisible(true);
+  }
+
+  function handleUndoClear() {
+    undoQueueClear();
+    setClearToastVisible(false);
+  }
+
+  function handleClearToastDismiss() {
+    commitQueueClear();
+    setClearToastVisible(false);
+  }
+
+  // ── "New defaults applied" toast ──────────────────────────────────────────
+  const [defaultsToastVisible, setDefaultsToastVisible] = useState(false);
+  const [defaultsAffectedCount, setDefaultsAffectedCount] = useState(0);
+
+  function handleDefaultsApplied(count: number) {
+    setDefaultsAffectedCount(count);
+    setDefaultsToastVisible(true);
+  }
+
+  function handleDefaultsToastDismiss() {
+    setDefaultsToastVisible(false);
+  }
+
+  // ── Platform-aware shortcut label ─────────────────────────────────────────
   const [isMac, setIsMac] = useState(false);
   useEffect(() => {
     setIsMac(/Mac/i.test(navigator.platform));
   }, []);
 
-  // Keep a stable ref to onConvertAll so the keydown effect doesn't
-  // need to re-register on every render.
   const onConvertAllRef = useRef(onConvertAll);
   onConvertAllRef.current = onConvertAll;
 
@@ -616,49 +807,84 @@ export default function QueueSection({
   }, [isConverting, queuedCount]);
 
   return (
-    <div className="flex flex-col gap-3">
-      <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
-        Queue ({countLabel})
-      </span>
-
-      {isEmpty ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
-          <Inbox className="size-7 text-secondary/30" />
-          <p className="text-sm font-medium text-secondary/50">No files in queue</p>
-          <p className="text-[11px] text-secondary/35">
-            Drop images above or browse to add files.
-          </p>
+    <>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-widest text-secondary">
+            Queue ({countLabel})
+          </span>
+          {queuedCount > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="cursor-pointer text-[11px] font-medium text-secondary/60 transition-colors hover:text-secondary"
+            >
+              Clear All
+            </button>
+          )}
         </div>
-      ) : (
-        <>
-          <div className="flex flex-col gap-2">
-            <AnimatePresence initial={false}>
-              {visibleJobs.map((job, i) => (
-                <QueueCard key={job.id} job={job} index={i} />
-              ))}
-            </AnimatePresence>
-          </div>
 
-          <Button
-            variant="primary"
-            size="lg"
-            className="mt-1 w-full"
-            onClick={onConvertAll}
-            disabled={isConverting || queuedCount === 0}
-          >
-            {isConverting ? (
-              processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
-            ) : (
-              <>
-                {`Convert All (${queuedCount})`}
-                <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
-                  {isMac ? "⌘↵" : "Ctrl↵"}
-                </kbd>
-              </>
-            )}
-          </Button>
-        </>
-      )}
-    </div>
+        {isEmpty ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-surface-elevated py-10 text-center">
+            <Inbox className="size-7 text-secondary/30" />
+            <p className="text-sm font-medium text-secondary/50">No files in queue</p>
+            <p className="text-[11px] text-secondary/35">
+              Drop images above or browse to add files.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-2">
+              <AnimatePresence initial={false}>
+                {visibleJobs.map((job, i) => (
+                  <QueueCard
+                    key={job.id}
+                    job={job}
+                    index={i}
+                    onDefaultsApplied={handleDefaultsApplied}
+                  />
+                ))}
+              </AnimatePresence>
+            </div>
+
+            <Button
+              variant="primary"
+              size="lg"
+              className="mt-1 w-full"
+              onClick={onConvertAll}
+              disabled={isConverting || queuedCount === 0}
+            >
+              {isConverting ? (
+                processingCount > 0 ? `Converting (${processingCount})…` : "Converting…"
+              ) : (
+                <>
+                  {`Convert All (${queuedCount})`}
+                  <kbd className="ml-2 font-sans text-[11px] opacity-50 tracking-tight">
+                    {isMac ? "⌘↵" : "Ctrl↵"}
+                  </kbd>
+                </>
+              )}
+            </Button>
+          </>
+        )}
+      </div>
+
+      {/* Clear-all undo toast */}
+      <Toast
+        visible={clearToastVisible}
+        message={`Cleared ${clearedCount} ${clearedCount === 1 ? "file" : "files"} from queue`}
+        actionLabel="Undo"
+        onAction={handleUndoClear}
+        onDismiss={handleClearToastDismiss}
+      />
+
+      {/* New defaults toast */}
+      <Toast
+        visible={defaultsToastVisible}
+        message={`New defaults applied to ${defaultsAffectedCount} ${defaultsAffectedCount === 1 ? "file" : "files"}`}
+        duration={4000}
+        onDismiss={handleDefaultsToastDismiss}
+      />
+    </>
   );
 }

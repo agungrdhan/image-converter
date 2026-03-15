@@ -1,11 +1,9 @@
 "use client";
 
 import DropZone from "@/components/converter/DropZone";
-import FormatSelector from "@/components/converter/FormatSelector";
-import QualityControl from "@/components/converter/QualityControl";
+import DefaultsPanel from "@/components/converter/DefaultsPanel";
 import QueueSection from "@/components/converter/QueueSection";
 import ConvertedSection from "@/components/converter/ConvertedSection";
-import ClearUndoToast from "@/components/converter/ClearUndoToast";
 import { useConverterStore } from "@/stores/converter-store";
 import { workerPool } from "@/lib/worker/worker-pool";
 import { detectImageFormat } from "@/lib/utils/format-detect";
@@ -172,22 +170,8 @@ export default function Home() {
         </details>
       </section>
 
-      {/* Global default settings — compact, no card */}
-      <section className="w-full">
-        <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-secondary/35">
-          Defaults for new files
-        </p>
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-10">
-          <div className="min-w-0 flex-1">
-            <FormatSelector compact />
-          </div>
-          <div className="h-px w-full bg-surface-elevated/60 sm:hidden" />
-          <div className="w-px shrink-0 self-stretch bg-surface-elevated/60 max-sm:hidden" />
-          <div className="flex-1">
-            <QualityControl compact />
-          </div>
-        </div>
-      </section>
+      {/* Global default settings — format, quality/size, sync status */}
+      <DefaultsPanel />
 
       {/* Subtle divider — separates setup area from the work area */}
       <div className="w-full border-t border-white/6" />
@@ -201,8 +185,6 @@ export default function Home() {
         <ConvertedSection />
       </section>
 
-      {/* Fixed bottom toast for undoable Clear All */}
-      <ClearUndoToast />
     </div>
   );
 }
