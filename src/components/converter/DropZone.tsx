@@ -349,9 +349,9 @@ export default function DropZone({
             style={{
               opacity: 0,
               background: [
-                "radial-gradient(circle at 50% 50%, transparent 57px,  rgba(108,92,231,0.22) 58px,  rgba(108,92,231,0.22) 60px,  transparent 61px)",
-                "radial-gradient(circle at 50% 50%, transparent 112px, rgba(108,92,231,0.12) 113px, rgba(108,92,231,0.12) 115px, transparent 116px)",
-                "radial-gradient(circle at 50% 50%, transparent 177px, rgba(108,92,231,0.06) 178px, rgba(108,92,231,0.06) 180px, transparent 181px)",
+                "radial-gradient(circle at 50% 50%, transparent 128px, rgba(108,92,231,0.20) 129px, rgba(108,92,231,0.20) 131px, transparent 132px)",
+                "radial-gradient(circle at 50% 50%, transparent 198px, rgba(108,92,231,0.11) 199px, rgba(108,92,231,0.11) 201px, transparent 202px)",
+                "radial-gradient(circle at 50% 50%, transparent 272px, rgba(108,92,231,0.05) 273px, rgba(108,92,231,0.05) 275px, transparent 276px)",
               ].join(", "),
             }}
           />
@@ -385,7 +385,10 @@ export default function DropZone({
               </p>
             )}
 
-            {!isDragActive && !isDragReject && subtitleLine()}
+            {/* Always rendered so the layout height never shifts between states */}
+            <div className={isDragActive || isDragReject ? "invisible" : undefined}>
+              {subtitleLine()}
+            </div>
           </div>
         </div>
       </div>
