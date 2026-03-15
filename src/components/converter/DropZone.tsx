@@ -160,8 +160,8 @@ export default function DropZone({
     if (!canHoverRef.current || prefersReducedMotionRef.current) return;
 
     if (isDragActive) {
-      containerRef.current?.style.setProperty("--glow-radius",    "450px");
-      containerRef.current?.style.setProperty("--surface-alpha",  "0.12");
+      containerRef.current?.style.setProperty("--glow-radius",    "380px");
+      containerRef.current?.style.setProperty("--surface-alpha",  "0.22");
       if (glowBorderRef.current) {
         glowBorderRef.current.style.transition = "opacity 150ms ease";
         glowBorderRef.current.style.opacity    = "1";
@@ -171,8 +171,8 @@ export default function DropZone({
         surfaceRef.current.style.opacity    = "1";
       }
     } else {
-      containerRef.current?.style.setProperty("--glow-radius",   "300px");
-      containerRef.current?.style.setProperty("--surface-alpha", "0.06");
+      containerRef.current?.style.setProperty("--glow-radius",   "260px");
+      containerRef.current?.style.setProperty("--surface-alpha", "0.10");
     }
   }, [isDragActive]);
 
@@ -186,7 +186,7 @@ export default function DropZone({
     ? "bg-error/80"
     : isDragActive
     ? "bg-accent"
-    : "bg-white/[0.12] motion-reduce:hover:bg-accent/40";
+    : "bg-white/[0.18] motion-reduce:hover:bg-accent/50";
 
   const bgColor = isFull
     ? "bg-surface"
@@ -245,8 +245,8 @@ export default function DropZone({
           {
             "--glow-x":        "50%",
             "--glow-y":        "50%",
-            "--glow-radius":   "300px",
-            "--surface-alpha": "0.06",
+            "--glow-radius":   "260px",
+            "--surface-alpha": "0.10",
           } as React.CSSProperties
         }
         onMouseMove={handleMouseMove}
@@ -270,7 +270,14 @@ export default function DropZone({
           className="pointer-events-none absolute inset-0 rounded-2xl motion-reduce:hidden"
           style={{
             opacity:    0,
-            background: "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), #6C5CE7 0%, transparent var(--glow-radius, 300px))",
+            background: [
+              "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%),",
+              "  rgba(255, 255, 255, 0.90) 0px,",
+              "  rgba(185, 168, 252, 0.95) 18px,",
+              "  #6C5CE7 60px,",
+              "  transparent var(--glow-radius, 260px)",
+              ")",
+            ].join(" "),
           }}
         />
 
@@ -300,8 +307,13 @@ export default function DropZone({
             className="pointer-events-none absolute inset-0 rounded-[15px] motion-reduce:hidden"
             style={{
               opacity:    0,
-              background:
-                "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(108, 92, 231, var(--surface-alpha, 0.06)) 0%, transparent 400px)",
+              background: [
+                "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%),",
+                "  rgba(220, 210, 255, calc(var(--surface-alpha, 0.10) * 2.2)) 0px,",
+                "  rgba(108, 92, 231, var(--surface-alpha, 0.10)) 90px,",
+                "  transparent 420px",
+                ")",
+              ].join(" "),
             }}
           />
 
