@@ -64,7 +64,11 @@ interface ConverterState {
 type JobSettings = Partial<GlobalSettings>;
 
 interface ConverterActions {
-  addJobs: (files: File[]) => void;
+  /**
+   * Adds new jobs up to the MAX_QUEUE_SIZE limit.
+   * Returns the number of files that were rejected because the queue was full.
+   */
+  addJobs: (files: File[]) => number;
   removeJob: (id: string) => void;
   updateJob: (id: string, patch: Partial<ConversionJob>) => void;
   /** Applies per-job setting overrides and marks the job as overridden. */
@@ -119,8 +123,11 @@ interface ConverterActions {
 type ConverterStore = ConverterState & ConverterActions;
 
 // ---------------------------------------------------------------------------
-// Initial defaults
+// Initial defaults & limits
 // ---------------------------------------------------------------------------
+
+/** Hard cap on the number of active (queued + processing) jobs at any time. */
+export const MAX_QUEUE_SIZE = 20;
 
 const DEFAULT_QUALITY:          number          = 85;
 const DEFAULT_FORMAT:           string          = "webp";
@@ -175,14 +182,25 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
   // ── Job creation ──────────────────────────────────────────────────────────
 
   addJobs: (files) => {
+    const state = get();
     const {
       defaultTargetFormat,
       defaultQuality,
       defaultCompressionMode,
       defaultTargetSizeKB,
-    } = get();
+    } = state;
 
-    const newJobs: ConversionJob[] = files.map((file) => ({
+    // Count currently active (queued + processing) jobs and enforce the cap
+    const activeCount  = state.jobs.filter(
+      (j) => j.status === "queued" || j.status === "processing",
+    ).length;
+    const slotsAvailable = Math.max(0, MAX_QUEUE_SIZE - activeCount);
+    const filesToAdd     = files.slice(0, slotsAvailable);
+    const rejectedCount  = files.length - filesToAdd.length;
+
+    if (filesToAdd.length === 0) return rejectedCount;
+
+    const newJobs: ConversionJob[] = filesToAdd.map((file) => ({
       id:                   crypto.randomUUID(),
       file,
       fileName:             file.name,
@@ -206,7 +224,8 @@ export const useConverterStore = create<ConverterStore>((set, get) => ({
       processingStartedAt:  null,
     }));
 
-    set((state) => ({ jobs: [...state.jobs, ...newJobs] }));
+    set((s) => ({ jobs: [...s.jobs, ...newJobs] }));
+    return rejectedCount;
   },
 
   // ── Job mutations ─────────────────────────────────────────────────────────
