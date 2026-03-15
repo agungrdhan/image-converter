@@ -161,7 +161,7 @@ export default function DropZone({
 
     if (isDragActive) {
       containerRef.current?.style.setProperty("--glow-radius",    "380px");
-      containerRef.current?.style.setProperty("--surface-alpha",  "0.22");
+      containerRef.current?.style.setProperty("--surface-alpha",  "0.13");
       if (glowBorderRef.current) {
         glowBorderRef.current.style.transition = "opacity 150ms ease";
         glowBorderRef.current.style.opacity    = "1";
@@ -172,7 +172,7 @@ export default function DropZone({
       }
     } else {
       containerRef.current?.style.setProperty("--glow-radius",   "260px");
-      containerRef.current?.style.setProperty("--surface-alpha", "0.10");
+      containerRef.current?.style.setProperty("--surface-alpha", "0.05");
     }
   }, [isDragActive]);
 
@@ -189,12 +189,12 @@ export default function DropZone({
     : "bg-white/[0.18] motion-reduce:hover:bg-accent/50";
 
   const bgColor = isFull
-    ? "bg-surface"
+    ? "bg-[#0D0D1A]"
     : isDragReject
     ? "bg-error/10"
     : isDragActive
     ? "bg-accent/10"
-    : "bg-surface hover:bg-surface-elevated";
+    : "bg-[#0D0D1A]";
 
   const iconColor = isFull
     ? "text-secondary/25"
@@ -246,7 +246,7 @@ export default function DropZone({
             "--glow-x":        "50%",
             "--glow-y":        "50%",
             "--glow-radius":   "260px",
-            "--surface-alpha": "0.10",
+            "--surface-alpha": "0.05",
           } as React.CSSProperties
         }
         onMouseMove={handleMouseMove}
@@ -307,13 +307,8 @@ export default function DropZone({
             className="pointer-events-none absolute inset-0 rounded-[15px] motion-reduce:hidden"
             style={{
               opacity:    0,
-              background: [
-                "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%),",
-                "  rgba(220, 210, 255, calc(var(--surface-alpha, 0.10) * 2.2)) 0px,",
-                "  rgba(108, 92, 231, var(--surface-alpha, 0.10)) 90px,",
-                "  transparent 420px",
-                ")",
-              ].join(" "),
+              background:
+                "radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(108, 92, 231, var(--surface-alpha, 0.05)) 0%, transparent 65%)",
             }}
           />
 
